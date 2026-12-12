@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
       const when = days === 0 ? "is due today" : days === 1 ? "is due tomorrow" : "is due in 7 days";
       const subject = `Karvault: ${LABELS[row.kind] ?? row.kind} ${when} (${date})`;
       const html = `<p>Hi,</p><p>The <strong>${LABELS[row.kind] ?? row.kind}</strong> for your ${carName}` +
-        `${car?.reg ? ` (${car.registration})` : ""} <strong>${when}</strong> — ${date}.</p>` +
+        `${car?.reg ? ` (${car.reg})` : ""} <strong>${when}</strong> — ${date}.</p>` +
         `<p>Open Karvault to check your dates and documents.</p>`;
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
