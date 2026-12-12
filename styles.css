@@ -131,3 +131,47 @@ button.primary{border-radius:12px;box-shadow:0 4px 14px rgba(15,118,110,.28)}
 .stat{background:linear-gradient(180deg,#f7fbf9,#eef6f3)}
 .row .sub{margin-top:1px}
 .badge{padding:3px 10px}
+
+/* ---------- Modern fintech-style UI (Revolut-inspired) ---------- */
+:root{--teal:#0b3d39;--teal-dark:#062b28;--ink:#0c1211;--muted:#6b7a76;
+  --bg:#f4f6f5;--card:#fff;--line:#e7edeb;--radius:24px}
+body{background:var(--bg);letter-spacing:-.01em}
+.topbar{background:rgba(244,246,245,.86);backdrop-filter:blur(14px);color:var(--ink);
+  border-bottom:1px solid var(--line);padding:14px 18px}
+.brand strong{font-size:21px;font-weight:800;letter-spacing:-.03em}
+.brand small{color:var(--muted);opacity:1;font-size:12.5px}
+button.ghost{color:var(--ink);border-color:var(--line);background:#fff;border-radius:999px;font-weight:600}
+.wrap{padding-top:22px}
+.card{border:none;border-radius:24px;padding:22px;box-shadow:0 6px 24px rgba(12,18,17,.06)}
+.hero{background:linear-gradient(145deg,#0f766e,#083f3a 70%);border-radius:28px;padding:30px 24px;
+  box-shadow:0 14px 34px rgba(8,63,58,.28)}
+.hero h1{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.08}
+.hero p{font-size:15.5px;opacity:.88}
+h1,h2,h3{letter-spacing:-.02em}
+h2{font-size:19px;font-weight:800}
+label{font-size:13.5px;color:var(--muted);text-transform:none}
+input,select,textarea{border:none;background:#eef2f1;border-radius:16px;padding:15px 16px;font-weight:550}
+input:focus,select:focus,textarea:focus{outline:2px solid #0f766e;background:#fff}
+fieldset{border:none;background:#f7f9f8;border-radius:20px;padding:10px 16px 16px}
+button{border-radius:999px;font-weight:650}
+button.primary{background:#0c1211;color:#fff;border-radius:999px;padding:16px;font-size:16.5px;
+  box-shadow:0 10px 24px rgba(12,18,17,.22)}
+button.primary:active,button.primary:hover{background:#0f766e}
+.tabs{background:#e9efed;border-radius:999px;padding:4px;gap:4px}
+.tab{border:none;background:transparent;border-radius:999px;padding:11px;color:var(--muted)}
+.tab.active{background:#fff;color:var(--ink);box-shadow:0 2px 10px rgba(12,18,17,.12)}
+.hello{font-size:27px;font-weight:800;letter-spacing:-.03em}
+.stat{border:none;border-radius:20px;background:#fff;box-shadow:0 4px 18px rgba(12,18,17,.05);padding:16px}
+.stat b{font-size:25px;letter-spacing:-.03em}
+.row{border-bottom:1px solid #eef2f1;padding:14px 0}
+.badge{background:#e6f4f1;border-radius:999px}
+.bottomnav{background:rgba(255,255,255,.92);backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+.bottomnav button{color:#93a39e}
+.bottomnav button.active{background:#0c1211;color:#fff;border-radius:999px;margin:6px 4px}
+.invite{background:#f0f7f5;border:1.5px dashed #0f766e;border-radius:16px}
+.next-driver{color:#0f766e;letter-spacing:-.02em}
+@media (min-width:900px){
+  .topbar{padding:16px 40px}
+  .hero h1{font-size:46px}
+  .bottomnav{border-radius:999px}
+}
