@@ -76,3 +76,40 @@ ol li{margin:8px 0}
 .brand{display:flex;align-items:center;gap:10px}
 
 .msg .linklike{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- Desktop / larger screens ---------- */
+@media (min-width:900px){
+  .topbar{padding:14px 40px}
+  .brand strong{font-size:23px}
+  .logo-img{width:52px;height:52px}
+  .wrap{max-width:1120px;padding:36px 32px 120px}
+  .card{padding:28px;border-radius:20px;margin-bottom:20px}
+  .hero h1{font-size:40px;line-height:1.12}
+  .hero p{font-size:18px;max-width:34ch}
+  h1{font-size:28px} h2{font-size:21px}
+  /* Auth: hero beside the form */
+  #authScreen{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+  #authScreen .hero{position:sticky;top:110px;padding:44px 40px;min-height:420px;
+    display:flex;flex-direction:column;justify-content:center}
+  #authScreen .card{margin:0}
+  /* Forms use the width */
+  fieldset{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
+  fieldset legend,fieldset p{grid-column:1/-1}
+  button.primary:hover{background:var(--teal-dark)}
+  button:hover{border-color:var(--teal)}
+  .tab:hover{border-color:var(--teal)}
+  /* Bottom nav becomes a centred floating bar */
+  .bottomnav{left:50%;right:auto;transform:translateX(-50%);bottom:22px;
+    border:1px solid var(--line);border-radius:18px;overflow:hidden;
+    box-shadow:0 10px 30px rgba(20,32,30,.16);padding-bottom:0}
+  .bottomnav button{flex:none;padding:10px 26px;font-size:21px}
+  .bottomnav button span{font-size:12px}
+  .bottomnav button:hover{background:#f3f8f6}
+  .grid{grid-template-columns:repeat(4,1fr);gap:14px}
+  .stat b{font-size:27px}
+  .hello{font-size:26px}
+  .row{padding:13px 0}
+}
+@media (min-width:1400px){
+  .wrap{max-width:1240px}
+}
