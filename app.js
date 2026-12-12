@@ -81,11 +81,11 @@ function watchEmail(formId, hintId, isLogin) {
       if (isLogin) {
         hint.innerHTML = data
           ? 'Account found — enter your password to log in. <button type="button" class="linklike" data-act="forgot">Forgot password?</button>'
-          : 'No account with this email yet — <button type="button" class="linklike" data-act="register">Create account</button> to register.';
+          : 'No account with this email yet — <button type="button" class="linklike" data-act="register">Register</button> to register.';
       } else {
         hint.innerHTML = data
           ? 'This email already has an account — <button type="button" class="linklike" data-act="login">Log in</button> instead, or <button type="button" class="linklike" data-act="forgot">Forgot password?</button>'
-          : "Email available — you can create your account.";
+          : "Email available — you can register.";
       }
       hint.querySelectorAll("button[data-act]").forEach((b) => {
         b.onclick = () => {
@@ -116,7 +116,7 @@ async function onForgotPassword() {
     return setMsg($("authMsg"), "Type your email above first, then tap Forgot password.", "error");
   const { data: exists } = await sb.rpc("email_exists", { check_email: email });
   if (exists === false)
-    return setMsg($("authMsg"), "No account with this email — tap Create account to register.", "error");
+    return setMsg($("authMsg"), "No account with this email — tap Register to register.", "error");
   const { error } = await sb.auth.resetPasswordForEmail(email, {
     redirectTo: "https://muruganpavankumar-ui.github.io/karvault/" });
   if (error) return setMsg($("authMsg"), error.message, "error");

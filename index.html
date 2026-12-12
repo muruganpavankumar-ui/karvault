@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <title>Karvault — shared car trips, dates &amp; expenses</title>
-<link rel="icon" type="image/svg+xml" href="logo.svg">
-<link rel="apple-touch-icon" href="logo.svg">
-<link rel="stylesheet" href="styles.css">
+<link rel="icon" type="image/svg+xml" href="logo.svg?v=1797073498">
+<link rel="apple-touch-icon" href="logo.svg?v=1797073498">
+<link rel="stylesheet" href="styles.css?v=1797073498">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><img class="logo-img" src="logo.svg" alt="Karvault logo" width="44" height="44"><div><strong>Karvault</strong><small>Trips · dates · expenses</small></div></div>
+  <div class="brand"><img class="logo-img" src="logo.svg?v=1797073498" alt="Karvault logo" width="44" height="44"><div><strong>Karvault</strong><small>Trips · dates · expenses</small></div></div>
   <button id="logoutBtn" class="ghost hidden" type="button">Log out</button>
 </header>
 
@@ -38,7 +38,7 @@
     <div class="card">
       <div class="tabs" role="tablist">
         <button id="tabLogin" class="tab active" type="button">Log in</button>
-        <button id="tabRegister" class="tab" type="button">Create account</button>
+        <button id="tabRegister" class="tab" type="button">Register</button>
       </div>
 
       <form id="loginForm">
@@ -69,7 +69,7 @@
           <label>Registration <input name="car_reg" placeholder="e.g. 221-D-12345" required></label>
           <label>Year (optional) <input name="car_year" type="number" min="1950" max="2100" inputmode="numeric"></label>
         </fieldset>
-        <button class="primary" type="submit">Create account &amp; register car</button>
+        <button class="primary" type="submit">Register &amp; register car</button>
       </form>
       <p id="authMsg" class="msg" role="status"></p>
     </div>
@@ -98,6 +98,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=1797073498"></script>
 </body>
 </html>

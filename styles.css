@@ -74,3 +74,5 @@ ol li{margin:8px 0}
 
 .logo-img{border-radius:10px;display:block}
 .brand{display:flex;align-items:center;gap:10px}
+
+.msg .linklike{font-weight:700;text-decoration:underline;text-underline-offset:3px}
