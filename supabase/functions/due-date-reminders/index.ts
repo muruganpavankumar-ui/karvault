@@ -25,10 +25,11 @@ Deno.serve(async (req) => {
 
   let sent = 0; const debug: any[] = [];
   for (const { days, date } of targets) {
-    const { data: rows } = await supabase
+    const { data: rows, error: qerr } = await supabase
       .from("car_dates")
       .select("id, owner_id, kind, due_date, cars(make, model, registration)")
       .eq("due_date", date);
+    debug.push({ date, count: rows?.length ?? null, error: qerr?.message ?? null });
     for (const row of rows ?? []) {
       const { data: already } = await supabase.from("reminder_log")
         .select("id").eq("car_date_id", row.id).eq("days_before", days)
