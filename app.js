@@ -90,7 +90,7 @@ async function onRegister(e) {
   const { data, error } = await sb.auth.signUp({
     email: f.get("email").trim(), password: f.get("password"),
     options: { data: { name: pending.name },
-      emailRedirectTo: window.location.origin + window.location.pathname } });
+      emailRedirectTo: "https://muruganpavankumar-ui.github.io/karvault/" } });
   if (error) return setMsg($("authMsg"), error.message, "error");
   if (data.session) await enterApp(data.user);
   else setMsg($("authMsg"),
