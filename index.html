@@ -7,7 +7,7 @@
 <title>Karvault — shared car trips, dates &amp; expenses</title>
 <link rel="icon" type="image/svg+xml" href="logo.svg?v=1797073900">
 <link rel="apple-touch-icon" href="logo.svg?v=1797073900">
-<link rel="stylesheet" href="styles.css?v=1797074758">
+<link rel="stylesheet" href="styles.css?v=1797074900">
 </head>
 <body>
 <header class="topbar">
@@ -27,6 +27,51 @@
       <li>Paste both into <code>config.js</code> in this folder, then re-deploy (drag the folder onto Netlify Drop again).</li>
     </ol>
     <p class="muted">Full step-by-step instructions are in <code>README.md</code>. The anon key is safe to put in a public website — the database rules in the SQL file are what protect each person’s data. Never paste the <em>service_role</em> key here.</p>
+  </section>
+
+  <!-- Home / landing -->
+  <section id="homeScreen">
+    <div class="card hero home-hero">
+      <img class="home-logo" src="logo.svg" alt="Karvault logo" width="84" height="84">
+      <h1>Your car, organised.<br>Shared driving, sorted.</h1>
+      <p>Karvault keeps your car details, NCT, tax, insurance and service dates, documents, trips and shared costs in one place — and fairly decides who drives next.</p>
+      <div class="cta-row">
+        <button class="primary cta" type="button" data-goto="register">Register free</button>
+        <button class="cta ghost-cta" type="button" data-goto="login">Log in</button>
+      </div>
+    </div>
+
+    <div class="feature-grid">
+      <div class="card feature"><div class="feature-icon">🚗</div><h2>Your car, private to you</h2>
+        <p>Register your car when you sign up. Keep make, model and registration together with your personal driving stats and expenses.</p></div>
+      <div class="card feature"><div class="feature-icon">📅</div><h2>Never miss a date</h2>
+        <p>NCT, motor tax, insurance and service due dates in one place, with clear warnings before anything expires.</p></div>
+      <div class="card feature"><div class="feature-icon">🗂️</div><h2>Documents in the vault</h2>
+        <p>Store insurance certificates, NCT records and service receipts with your car, ready whenever you need them.</p></div>
+      <div class="card feature"><div class="feature-icon">👥</div><h2>Groups for shared driving</h2>
+        <p>Create a group and share one invite link. Housemates, family or carpool friends join with their own accounts.</p></div>
+      <div class="card feature"><div class="feature-icon">🧭</div><h2>Who drives next?</h2>
+        <p>Log shared trips and see how often everyone drives. Karvault fairly picks the next driver from the people going.</p></div>
+      <div class="card feature"><div class="feature-icon">💶</div><h2>Costs split fairly</h2>
+        <p>Fuel, parking, tolls and servicing — logged by who paid, split equally, with a clear settle-up view.</p></div>
+    </div>
+
+    <div class="card">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><strong>Register</strong> with your email and your car — it takes a minute, no confirmation email.</li>
+        <li><strong>Add your dates and documents</strong> — NCT, tax, insurance, service.</li>
+        <li><strong>Create a group</strong> and send the invite link to the people you drive with.</li>
+        <li><strong>Log trips and expenses</strong> — Karvault tracks turns, usage and who owes whom.</li>
+      </ol>
+      <button class="primary" type="button" data-goto="register">Get started</button>
+    </div>
+
+    <div class="card">
+      <h2>Who is Karvault for?</h2>
+      <p>Housemates sharing one car, families with a shared family car, friends who take turns driving, and anyone who wants their car dates, documents and costs organised in one place.</p>
+      <p class="muted small">Your private car details are only visible to you. Group trips and expenses are only visible to your group members.</p>
+    </div>
   </section>
 
   <!-- Auth -->
@@ -98,6 +143,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="app.js?v=1797074345"></script>
+<script src="app.js?v=1797074900"></script>
 </body>
 </html>

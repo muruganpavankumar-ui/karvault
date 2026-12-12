@@ -175,3 +175,22 @@ button.primary:active,button.primary:hover{background:#0f766e}
   .hero h1{font-size:46px}
   .bottomnav{border-radius:999px}
 }
+
+/* ---------- Home page ---------- */
+.home-hero{text-align:left}
+.home-logo{border-radius:20px;margin-bottom:16px}
+.cta-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.cta{flex:1;min-width:150px;margin-top:0!important}
+.ghost-cta{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);
+  border-radius:999px;padding:16px;font-weight:700}
+.feature-grid{display:grid;gap:14px;margin-bottom:14px}
+.feature{margin:0}
+.feature-icon{font-size:30px;margin-bottom:8px}
+.feature p{color:var(--muted);margin:0}
+.steps li{margin:12px 0}
+@media (min-width:700px){.feature-grid{grid-template-columns:1fr 1fr}}
+@media (min-width:900px){
+  .feature-grid{grid-template-columns:repeat(3,1fr);gap:18px}
+  .home-hero{padding:56px 48px}
+  .home-hero p{font-size:18px;max-width:52ch}
+}

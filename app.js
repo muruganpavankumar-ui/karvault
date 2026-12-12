@@ -63,6 +63,14 @@ async function boot() {
   if (!configured) { $("setupScreen").classList.remove("hidden"); return; }
   sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 
+  document.querySelectorAll("[data-goto]").forEach((b) => {
+    b.onclick = () => {
+      switchAuthTab(b.dataset.goto === "login");
+      $("authScreen").scrollIntoView({ behavior: "smooth" });
+    };
+  });
+  if (new URLSearchParams(location.search).get("join"))
+    $("homeScreen").classList.add("hidden");
   $("tabLogin").onclick = () => switchAuthTab(true);
   $("tabRegister").onclick = () => switchAuthTab(false);
   $("loginForm").onsubmit = onLogin;
@@ -234,6 +242,7 @@ async function enterApp(user) {
     return setMsg($("authMsg"), "Could not load your account: " + err.message, "error");
   }
   $("authScreen").classList.add("hidden");
+  $("homeScreen").classList.add("hidden");
   $("mainScreen").classList.remove("hidden");
   $("bottomNav").classList.remove("hidden");
   $("logoutBtn").classList.remove("hidden");
