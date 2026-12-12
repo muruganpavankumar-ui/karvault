@@ -91,10 +91,15 @@ async function onRegister(e) {
     email: f.get("email").trim(), password: f.get("password"),
     options: { data: { name: pending.name },
       emailRedirectTo: "https://muruganpavankumar-ui.github.io/karvault/" } });
-  if (error) return setMsg($("authMsg"), error.message, "error");
+  if (error) return setMsg($("authMsg"),
+    /already registered|already exists/i.test(error.message)
+      ? "That email already has an account — tap Log in instead."
+      : error.message, "error");
+  // Email confirmation is off, so sign-up returns a session and the
+  // user goes straight into the app with their car registered.
   if (data.session) await enterApp(data.user);
   else setMsg($("authMsg"),
-    "Account created. Check your email to confirm, then log in — your car will be registered then.", "ok");
+    "Account created. Now log in — your car will be registered then.", "ok");
 }
 
 /* Make sure profile + at least one car exist for this account. */
