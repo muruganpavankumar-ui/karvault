@@ -89,7 +89,8 @@ async function onRegister(e) {
 
   const { data, error } = await sb.auth.signUp({
     email: f.get("email").trim(), password: f.get("password"),
-    options: { data: { name: pending.name } } });
+    options: { data: { name: pending.name },
+      emailRedirectTo: window.location.origin + window.location.pathname } });
   if (error) return setMsg($("authMsg"), error.message, "error");
   if (data.session) await enterApp(data.user);
   else setMsg($("authMsg"),
