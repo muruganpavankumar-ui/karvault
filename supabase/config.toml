@@ -1,0 +1,4 @@
+project_id = "karvault"
+
+[functions.due-date-reminders]
+verify_jwt = false
