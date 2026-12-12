@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Karvault — shared car trips, dates &amp; expenses</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo" aria-hidden="true">🚗</span><div><strong>Karvault</strong><small>Trips · dates · expenses</small></div></div>
+  <button id="logoutBtn" class="ghost hidden" type="button">Log out</button>
+</header>
+
+<main id="app" class="wrap">
+  <!-- Setup / demo screen (shown when config.js has no keys yet) -->
+  <section id="setupScreen" class="card hidden">
+    <h1>Almost there — one setup step left</h1>
+    <p>Karvault needs its free database connected before anyone can register. This is a one-time job for the person deploying the app:</p>
+    <ol>
+      <li>Create a free project at <strong>supabase.com</strong>.</li>
+      <li>In Supabase, open <strong>SQL Editor</strong>, paste in <code>supabase-schema.sql</code> from this folder and press <strong>Run</strong>.</li>
+      <li>Go to <strong>Project Settings → API</strong> and copy the <strong>Project URL</strong> and the <strong>anon public</strong> key.</li>
+      <li>Paste both into <code>config.js</code> in this folder, then re-deploy (drag the folder onto Netlify Drop again).</li>
+    </ol>
+    <p class="muted">Full step-by-step instructions are in <code>README.md</code>. The anon key is safe to put in a public website — the database rules in the SQL file are what protect each person’s data. Never paste the <em>service_role</em> key here.</p>
+  </section>
+
+  <!-- Auth -->
+  <section id="authScreen" class="hidden">
+    <div class="card hero">
+      <h1>Who drives next? Sorted.</h1>
+      <p>Log shared trips, keep NCT, tax, insurance and service dates in one place, and split car costs fairly with the people you drive with.</p>
+    </div>
+    <div class="card">
+      <div class="tabs" role="tablist">
+        <button id="tabLogin" class="tab active" type="button">Log in</button>
+        <button id="tabRegister" class="tab" type="button">Create account</button>
+      </div>
+
+      <form id="loginForm">
+        <label>Email <input name="email" type="email" autocomplete="email" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="primary" type="submit">Log in</button>
+      </form>
+
+      <form id="registerForm" class="hidden">
+        <label>Your name <input name="name" autocomplete="name" required></label>
+        <label>Email <input name="email" type="email" autocomplete="email" required></label>
+        <label>Password <input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
+        <fieldset>
+          <legend>Your car (required)</legend>
+          <p class="muted small">Everyone registers at least one car when they create an account. You can add more later.</p>
+          <label>Make <input name="car_make" placeholder="e.g. Toyota" required></label>
+          <label>Model <input name="car_model" placeholder="e.g. Corolla" required></label>
+          <label>Registration <input name="car_reg" placeholder="e.g. 221-D-12345" required></label>
+          <label>Year (optional) <input name="car_year" type="number" min="1950" max="2100" inputmode="numeric"></label>
+        </fieldset>
+        <button class="primary" type="submit">Create account &amp; register car</button>
+      </form>
+      <p id="authMsg" class="msg" role="status"></p>
+    </div>
+  </section>
+
+  <!-- Main app -->
+  <section id="mainScreen" class="hidden">
+    <p id="hello" class="hello"></p>
+    <p id="mainMsg" class="msg" role="status"></p>
+
+    <div id="view-home" class="view"></div>
+    <div id="view-trips" class="view hidden"></div>
+    <div id="view-car" class="view hidden"></div>
+    <div id="view-expenses" class="view hidden"></div>
+    <div id="view-groups" class="view hidden"></div>
+  </section>
+</main>
+
+<nav id="bottomNav" class="bottomnav hidden" aria-label="Main">
+  <button data-view="home" class="active" type="button">🏠<span>Home</span></button>
+  <button data-view="trips" type="button">🧭<span>Trips</span></button>
+  <button data-view="car" type="button">🚗<span>My car</span></button>
+  <button data-view="expenses" type="button">💶<span>Expenses</span></button>
+  <button data-view="groups" type="button">👥<span>Groups</span></button>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

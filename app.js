@@ -1,0 +1,749 @@
+"use strict";
+/* Karvault — public web version.
+   Static site + Supabase (auth + Postgres + storage). No build step.
+   Private account data (cars, dates, documents, personal expenses, stats)
+   is protected by row-level security in supabase-schema.sql; group data is
+   shared only between group members. */
+
+const cfg = window.CAR_CREW_CONFIG || {};
+const configured =
+  cfg.supabaseUrl && cfg.supabaseAnonKey &&
+  !cfg.supabaseUrl.includes("YOUR-PROJECT") &&
+  !cfg.supabaseAnonKey.includes("YOUR-ANON");
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const eur = (n) => "€" + Number(n || 0).toFixed(2);
+const todayISO = () => new Date().toISOString().slice(0, 10);
+const DATE_KINDS = { nct: "NCT", tax: "Motor tax", insurance: "Insurance", service: "Service" };
+const CATEGORIES = ["fuel", "parking", "tolls", "service", "insurance", "tax", "nct", "other"];
+
+let sb = null;          // Supabase client
+let me = null;          // auth user
+let profile = null;
+let data = { cars: [], dates: [], documents: [], expenses: [], groups: [],
+             members: [], profiles: {}, trips: [], passengers: [] };
+let currentView = "home";
+
+function setMsg(el, text, kind) {
+  el.textContent = text || "";
+  el.className = "msg" + (kind ? " " + kind : "");
+}
+const mainMsg = (t, k) => setMsg($("mainMsg"), t, k);
+
+/* ------------------------------------------------------------ boot/auth */
+async function boot() {
+  if (!configured) { $("setupScreen").classList.remove("hidden"); return; }
+  sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+
+  $("tabLogin").onclick = () => switchAuthTab(true);
+  $("tabRegister").onclick = () => switchAuthTab(false);
+  $("loginForm").onsubmit = onLogin;
+  $("registerForm").onsubmit = onRegister;
+  $("logoutBtn").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  document.querySelectorAll("#bottomNav button").forEach((b) => {
+    b.onclick = () => showView(b.dataset.view);
+  });
+
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) await enterApp(session.user);
+  else $("authScreen").classList.remove("hidden");
+
+  sb.auth.onAuthStateChange(async (_event, session) => {
+    if (session && !me) await enterApp(session.user);
+  });
+}
+
+function switchAuthTab(login) {
+  $("tabLogin").classList.toggle("active", login);
+  $("tabRegister").classList.toggle("active", !login);
+  $("loginForm").classList.toggle("hidden", !login);
+  $("registerForm").classList.toggle("hidden", login);
+  setMsg($("authMsg"), "");
+}
+
+async function onLogin(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const { data, error } = await sb.auth.signInWithPassword({
+    email: f.get("email").trim(), password: f.get("password") });
+  if (error) return setMsg($("authMsg"), error.message, "error");
+  await enterApp(data.user);
+}
+
+async function onRegister(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const pending = {
+    name: f.get("name").trim(),
+    car: { make: f.get("car_make").trim(), model: f.get("car_model").trim(),
+           reg: f.get("car_reg").trim().toUpperCase(),
+           year: f.get("car_year") ? Number(f.get("car_year")) : null }
+  };
+  if (!pending.car.make || !pending.car.model || !pending.car.reg)
+    return setMsg($("authMsg"), "Registering at least one car is required.", "error");
+  // Kept locally so the car is still registered if email confirmation
+  // means the first real session only starts at first login.
+  localStorage.setItem("carCrewPending", JSON.stringify(pending));
+
+  const { data, error } = await sb.auth.signUp({
+    email: f.get("email").trim(), password: f.get("password"),
+    options: { data: { name: pending.name } } });
+  if (error) return setMsg($("authMsg"), error.message, "error");
+  if (data.session) await enterApp(data.user);
+  else setMsg($("authMsg"),
+    "Account created. Check your email to confirm, then log in — your car will be registered then.", "ok");
+}
+
+/* Make sure profile + at least one car exist for this account. */
+async function ensureProfileAndCar() {
+  const { data: existing } = await sb.from("profiles")
+    .select("*").eq("id", me.id).maybeSingle();
+  profile = existing;
+  const pending = JSON.parse(localStorage.getItem("carCrewPending") || "null");
+  if (!profile) {
+    const name = (pending && pending.name) ||
+      (me.user_metadata && me.user_metadata.name) || me.email.split("@")[0];
+    const { data, error } = await sb.from("profiles")
+      .insert({ id: me.id, name, email: me.email }).select().single();
+    if (error) throw error;
+    profile = data;
+  }
+  const { data: cars } = await sb.from("cars").select("id").eq("owner_id", me.id);
+  if ((!cars || cars.length === 0) && pending && pending.car) {
+    const { error } = await sb.from("cars")
+      .insert({ owner_id: me.id, ...pending.car });
+    if (error) throw error;
+  }
+  if (pending) localStorage.removeItem("carCrewPending");
+}
+
+async function enterApp(user) {
+  me = user;
+  try {
+    await ensureProfileAndCar();
+    await loadAll();
+  } catch (err) {
+    $("authScreen").classList.remove("hidden");
+    return setMsg($("authMsg"), "Could not load your account: " + err.message, "error");
+  }
+  $("authScreen").classList.add("hidden");
+  $("mainScreen").classList.remove("hidden");
+  $("bottomNav").classList.remove("hidden");
+  $("logoutBtn").classList.remove("hidden");
+  $("hello").textContent = "Hi " + profile.name + " 👋";
+
+  // Invite link: ?join=CODE — join straight away now that we're logged in.
+  const joinCode = new URLSearchParams(location.search).get("join");
+  if (joinCode) {
+    history.replaceState(null, "", location.pathname);
+    await joinGroup(joinCode);
+  }
+  renderAll();
+  showView(data.groups.length ? "home" : "groups");
+}
+
+/* ------------------------------------------------------------------ data */
+async function loadAll() {
+  const [cars, dates, docs, expenses, memberships, trips, passengers] =
+    await Promise.all([
+      sb.from("cars").select("*").eq("owner_id", me.id).order("created_at"),
+      sb.from("car_dates").select("*").eq("owner_id", me.id).order("due_date"),
+      sb.from("documents").select("*").eq("owner_id", me.id)
+        .order("created_at", { ascending: false }),
+      sb.from("expenses").select("*").order("expense_date", { ascending: false }),
+      sb.from("group_members").select("*").eq("user_id", me.id),
+      sb.from("trips").select("*").order("trip_date", { ascending: false })
+        .order("created_at", { ascending: false }),
+      sb.from("trip_passengers").select("*")
+    ]);
+  for (const r of [cars, dates, docs, expenses, memberships, trips, passengers])
+    if (r.error) throw r.error;
+
+  data.cars = cars.data; data.dates = dates.data; data.documents = docs.data;
+  data.expenses = expenses.data; data.trips = trips.data;
+  data.passengers = passengers.data;
+
+  const groupIds = memberships.data.map((m) => m.group_id);
+  if (groupIds.length) {
+    const [groups, members] = await Promise.all([
+      sb.from("groups").select("*").in("id", groupIds).order("created_at"),
+      sb.from("group_members").select("*").in("group_id", groupIds)
+    ]);
+    if (groups.error) throw groups.error;
+    if (members.error) throw members.error;
+    data.groups = groups.data; data.members = members.data;
+  } else { data.groups = []; data.members = []; }
+
+  const ids = new Set([me.id]);
+  data.members.forEach((m) => ids.add(m.user_id));
+  data.trips.forEach((t) => ids.add(t.driver_id));
+  data.expenses.forEach((x) => ids.add(x.paid_by));
+  const { data: profs } = await sb.from("profiles")
+    .select("id,name").in("id", [...ids]);
+  data.profiles = {};
+  (profs || []).forEach((p) => { data.profiles[p.id] = p.name; });
+  data.profiles[me.id] = profile.name;
+}
+
+const nameOf = (id) => data.profiles[id] || "Someone";
+const groupMembers = (gid) => data.members.filter((m) => m.group_id === gid);
+const groupTrips = (gid) => data.trips.filter((t) => t.group_id === gid);
+const groupExpenses = (gid) => data.expenses.filter((x) => x.group_id === gid);
+
+/* Fair rotation: among the people going, whoever has driven fewest shared
+   trips in this group drives next; ties go to whoever drove longest ago. */
+function whoDrivesNext(gid, goingIds) {
+  const trips = groupTrips(gid);
+  const scored = goingIds.map((id) => {
+    const mine = trips.filter((t) => t.driver_id === id);
+    const last = mine.length
+      ? Math.max(...mine.map((t) => new Date(t.trip_date).getTime())) : 0;
+    return { id, count: mine.length, last };
+  });
+  scored.sort((a, b) => a.count - b.count || a.last - b.last);
+  return scored[0];
+}
+
+/* Settle-up for a group: equal split of every group expense between the
+   current members; paid_by is credited, everyone owes their share. */
+function groupBalances(gid) {
+  const members = groupMembers(gid).map((m) => m.user_id);
+  const bal = {}; members.forEach((id) => { bal[id] = 0; });
+  if (!members.length) return bal;
+  for (const x of groupExpenses(gid)) {
+    const share = Number(x.amount) / members.length;
+    members.forEach((id) => { bal[id] -= share; });
+    if (bal[x.paid_by] === undefined) bal[x.paid_by] = 0;
+    bal[x.paid_by] += Number(x.amount);
+  }
+  return bal;
+}
+
+function dueBadge(dueDate) {
+  const days = Math.ceil((new Date(dueDate) - new Date(todayISO())) / 86400000);
+  if (days < 0) return `<span class="badge over">Overdue by ${-days}d</span>`;
+  if (days === 0) return `<span class="badge over">Due today</span>`;
+  if (days <= 30) return `<span class="badge warn">Due in ${days}d</span>`;
+  return `<span class="badge">Due in ${days}d</span>`;
+}
+const fmtDate = (d) => new Date(d + "T00:00:00")
+  .toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/* -------------------------------------------------------------- rendering */
+function showView(view) {
+  currentView = view;
+  ["home", "trips", "car", "expenses", "groups"].forEach((v) =>
+    $("view-" + v).classList.toggle("hidden", v !== view));
+  document.querySelectorAll("#bottomNav button").forEach((b) =>
+    b.classList.toggle("active", b.dataset.view === view));
+  window.scrollTo(0, 0);
+}
+
+function renderAll() {
+  renderHome(); renderTrips(); renderCar(); renderExpenses(); renderGroups();
+}
+
+function myStats() {
+  const driven = data.trips.filter((t) => t.driver_id === me.id);
+  const passenger = data.passengers.filter((p) => p.user_id === me.id).length;
+  const km = driven.reduce((s, t) => s + Number(t.distance_km || 0), 0);
+  const month = todayISO().slice(0, 7);
+  const paidThisMonth = data.expenses
+    .filter((x) => x.paid_by === me.id && x.expense_date.startsWith(month))
+    .reduce((s, x) => s + Number(x.amount), 0);
+  return { driven: driven.length, passenger, km, paidThisMonth };
+}
+
+function renderHome() {
+  const s = myStats();
+  const upcoming = data.dates.slice(0, 4);
+  const nextBlocks = data.groups.map((g) => {
+    const ids = groupMembers(g.id).map((m) => m.user_id);
+    if (!ids.length) return "";
+    const next = whoDrivesNext(g.id, ids);
+    return `<div class="row"><div><strong>${esc(g.name)}</strong>
+      <div class="sub">Next to drive (whole group)</div></div>
+      <span class="next-driver">${esc(nameOf(next.id))}</span></div>`;
+  }).join("");
+
+  $("view-home").innerHTML = `
+    <div class="card"><h2>Your driving</h2>
+      <div class="grid">
+        <div class="stat"><b>${s.driven}</b><span>trips driven</span></div>
+        <div class="stat"><b>${s.passenger}</b><span>trips as passenger</span></div>
+        <div class="stat"><b>${s.km.toFixed(0)} km</b><span>distance driven</span></div>
+        <div class="stat"><b>${eur(s.paidThisMonth)}</b><span>paid this month</span></div>
+      </div>
+    </div>
+    <div class="card"><h2>Who drives next</h2>
+      ${nextBlocks || `<p class="muted">No groups yet. Create one in the Groups tab and share the invite link with the people you drive with.</p>`}
+    </div>
+    <div class="card"><h2>Car dates coming up</h2>
+      ${upcoming.length ? upcoming.map((d) => {
+        const car = data.cars.find((c) => c.id === d.car_id);
+        return `<div class="row"><div><strong>${DATE_KINDS[d.kind]}</strong>
+          <div class="sub">${car ? esc(car.make + " " + car.model) : ""} · ${fmtDate(d.due_date)}</div></div>
+          ${dueBadge(d.due_date)}</div>`;
+      }).join("") : `<p class="muted">No dates saved yet — add your NCT, tax, insurance and service dates in the My car tab.</p>`}
+    </div>`;
+}
+
+function memberChecks(gid, prefix, checkedAll) {
+  return groupMembers(gid).map((m) => `
+    <label><input type="checkbox" name="${prefix}" value="${m.user_id}"
+      ${checkedAll ? "checked" : ""}> ${esc(nameOf(m.user_id))}</label>`).join("");
+}
+
+function renderTrips() {
+  const groupOptions = data.groups.map((g) =>
+    `<option value="${g.id}">${esc(g.name)}</option>`).join("");
+  const firstGroup = data.groups[0];
+
+  const tripRows = data.trips.slice(0, 30).map((t) => {
+    const pax = data.passengers.filter((p) => p.trip_id === t.id)
+      .map((p) => nameOf(p.user_id));
+    const g = data.groups.find((x) => x.id === t.group_id);
+    return `<div class="row"><div>
+      <strong>${esc(t.destination)}</strong>
+      <div class="sub">${fmtDate(t.trip_date)} · drove: ${esc(nameOf(t.driver_id))}
+      ${pax.length ? " · with " + esc(pax.join(", ")) : ""}
+      ${t.distance_km ? " · " + t.distance_km + " km" : ""}
+      ${g ? " · " + esc(g.name) : " · personal"}</div></div>
+      ${(t.created_by === me.id || t.driver_id === me.id)
+        ? `<button class="small-btn danger" data-del-trip="${t.id}" type="button">Delete</button>` : ""}
+    </div>`;
+  }).join("");
+
+  const usage = data.groups.map((g) => {
+    const rows = groupMembers(g.id).map((m) => {
+      const drove = groupTrips(g.id).filter((t) => t.driver_id === m.user_id).length;
+      const rode = data.passengers.filter((p) => p.user_id === m.user_id &&
+        groupTrips(g.id).some((t) => t.id === p.trip_id)).length;
+      return `<div class="row"><span>${esc(nameOf(m.user_id))}</span>
+        <span class="sub">drove ${drove} · passenger ${rode}</span></div>`;
+    }).join("");
+    return `<h3>${esc(g.name)}</h3>${rows}`;
+  }).join("");
+
+  $("view-trips").innerHTML = `
+    <div class="card"><h2>Who drives next?</h2>
+      ${firstGroup ? `
+      <label>Group <select id="nextGroup">${groupOptions}</select></label>
+      <p class="muted small">Tick who is going on this trip:</p>
+      <div class="checks" id="nextGoing">${memberChecks(firstGroup.id, "going", true)}</div>
+      <button class="primary" id="nextBtn" type="button">Tell me who drives</button>
+      <p id="nextResult"></p>` :
+      `<p class="muted">Join or create a group first (Groups tab).</p>`}
+    </div>
+
+    <div class="card"><h2>Log a trip</h2>
+      <form id="tripForm">
+        <label>Group (or personal)
+          <select name="group_id"><option value="">Just me / personal</option>${groupOptions}</select></label>
+        <label>Who drove? <select name="driver_id" id="tripDriver"></select></label>
+        <div class="checks" id="tripPassengers"></div>
+        <label>Where to? <input name="destination" required placeholder="e.g. Tesco, airport, Galway"></label>
+        <label>Distance in km (optional)
+          <input name="distance_km" type="number" step="0.1" min="0" inputmode="decimal"></label>
+        <label>Date <input name="trip_date" type="date" value="${todayISO()}" required></label>
+        <button class="primary" type="submit">Save trip</button>
+      </form>
+    </div>
+
+    ${usage ? `<div class="card"><h2>Usage by person</h2>${usage}</div>` : ""}
+    <div class="card"><h2>Recent trips</h2>
+      ${tripRows || `<p class="muted">No trips logged yet.</p>`}</div>`;
+
+  const refreshTripPeople = () => {
+    const gid = document.querySelector("#tripForm [name=group_id]").value;
+    const people = gid ? groupMembers(gid).map((m) => m.user_id) : [me.id];
+    $("tripDriver").innerHTML = people.map((id) =>
+      `<option value="${id}" ${id === me.id ? "selected" : ""}>${esc(nameOf(id))}</option>`).join("");
+    $("tripPassengers").innerHTML = gid
+      ? `<p class="muted small">Passengers:</p>` + memberChecks(gid, "passengers", false) : "";
+  };
+  document.querySelector("#tripForm [name=group_id]").onchange = refreshTripPeople;
+  refreshTripPeople();
+  $("tripForm").onsubmit = onAddTrip;
+
+  if (firstGroup) {
+    $("nextGroup").onchange = (e) => {
+      $("nextGoing").innerHTML = memberChecks(e.target.value, "going", true);
+      $("nextResult").textContent = "";
+    };
+    $("nextBtn").onclick = () => {
+      const gid = $("nextGroup").value;
+      const going = [...document.querySelectorAll("[name=going]:checked")]
+        .map((c) => c.value);
+      if (!going.length) return mainMsg("Tick at least one person who is going.", "error");
+      const next = whoDrivesNext(gid, going);
+      $("nextResult").innerHTML =
+        `<span class="next-driver">${esc(nameOf(next.id))}</span> drives next ` +
+        `<span class="muted">(driven ${next.count} shared trip${next.count === 1 ? "" : "s"} in this group)</span>`;
+      mainMsg("");
+    };
+  }
+  document.querySelectorAll("[data-del-trip]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("Delete this trip?")) return;
+      const { error } = await sb.from("trips").delete().eq("id", b.dataset.delTrip);
+      if (error) return mainMsg(error.message, "error");
+      await refresh("Trip deleted.");
+    };
+  });
+}
+
+async function onAddTrip(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const driver = f.get("driver_id");
+  const passengers = f.getAll("passengers").filter((id) => id !== driver);
+  const { data: trip, error } = await sb.from("trips").insert({
+    group_id: f.get("group_id") || null,
+    driver_id: driver,
+    destination: f.get("destination").trim(),
+    distance_km: f.get("distance_km") ? Number(f.get("distance_km")) : null,
+    trip_date: f.get("trip_date"),
+    created_by: me.id
+  }).select().single();
+  if (error) return mainMsg(error.message, "error");
+  if (passengers.length) {
+    const { error: pErr } = await sb.from("trip_passengers")
+      .insert(passengers.map((user_id) => ({ trip_id: trip.id, user_id })));
+    if (pErr) return mainMsg("Trip saved, but passengers failed: " + pErr.message, "error");
+  }
+  await refresh("Trip saved. 🚗");
+}
+
+function renderCar() {
+  const carBlocks = data.cars.map((car) => {
+    const dates = Object.keys(DATE_KINDS).map((kind) => {
+      const d = data.dates.find((x) => x.car_id === car.id && x.kind === kind);
+      return `<div class="row"><div><strong>${DATE_KINDS[kind]}</strong>
+        <div class="sub">${d ? fmtDate(d.due_date) : "Not set"}</div></div>
+        ${d ? dueBadge(d.due_date) : ""}</div>`;
+    }).join("");
+    return `<div class="card">
+      <h2>${esc(car.make)} ${esc(car.model)} ${car.year ? "(" + car.year + ")" : ""}</h2>
+      <p class="muted">${esc(car.reg)}</p>${dates}
+      <form class="dateForm" data-car="${car.id}">
+        <label>Set a date
+          <select name="kind">${Object.entries(DATE_KINDS)
+            .map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
+        <label>Due date <input name="due_date" type="date" required></label>
+        <button class="primary" type="submit">Save date</button>
+      </form>
+    </div>`;
+  }).join("");
+
+  const docRows = data.documents.map((d) => `
+    <div class="row"><div><strong>${esc(d.name)}</strong>
+      <div class="sub">${fmtDate(d.created_at.slice(0, 10))}</div></div>
+      <span><button class="small-btn" data-view-doc="${esc(d.storage_path)}" type="button">View</button>
+      <button class="small-btn danger" data-del-doc="${d.id}" data-path="${esc(d.storage_path)}" type="button">Delete</button></span>
+    </div>`).join("");
+
+  $("view-car").innerHTML = `
+    ${carBlocks || `<div class="card"><p class="muted">No car on your account yet — add one below.</p></div>`}
+    <div class="card"><h2>Add another car</h2>
+      <form id="carForm">
+        <label>Make <input name="make" required></label>
+        <label>Model <input name="model" required></label>
+        <label>Registration <input name="reg" required></label>
+        <label>Year (optional) <input name="year" type="number" min="1950" max="2100"></label>
+        <button class="primary" type="submit">Add car</button>
+      </form>
+    </div>
+    <div class="card"><h2>My documents</h2>
+      <p class="muted small">Insurance cert, NCT record, service receipts — private to your account.</p>
+      ${docRows || `<p class="muted">No documents yet.</p>`}
+      <form id="docForm">
+        <label>Document name <input name="name" required placeholder="e.g. Insurance certificate 2026"></label>
+        <label>File (photo or PDF) <input name="file" type="file" accept="image/*,.pdf" required></label>
+        <button class="primary" type="submit">Upload document</button>
+      </form>
+    </div>`;
+
+  document.querySelectorAll(".dateForm").forEach((form) => {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const { error } = await sb.from("car_dates").upsert({
+        car_id: form.dataset.car, owner_id: me.id,
+        kind: f.get("kind"), due_date: f.get("due_date")
+      }, { onConflict: "car_id,kind" });
+      if (error) return mainMsg(error.message, "error");
+      await refresh("Date saved.");
+    };
+  });
+  $("carForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const { error } = await sb.from("cars").insert({
+      owner_id: me.id, make: f.get("make").trim(), model: f.get("model").trim(),
+      reg: f.get("reg").trim().toUpperCase(),
+      year: f.get("year") ? Number(f.get("year")) : null });
+    if (error) return mainMsg(error.message, "error");
+    await refresh("Car added.");
+  };
+  $("docForm").onsubmit = onUploadDoc;
+  document.querySelectorAll("[data-view-doc]").forEach((b) => {
+    b.onclick = async () => {
+      const { data, error } = await sb.storage.from("documents")
+        .createSignedUrl(b.dataset.viewDoc, 300);
+      if (error) return mainMsg(error.message, "error");
+      window.open(data.signedUrl, "_blank");
+    };
+  });
+  document.querySelectorAll("[data-del-doc]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("Delete this document?")) return;
+      await sb.storage.from("documents").remove([b.dataset.path]);
+      const { error } = await sb.from("documents").delete().eq("id", b.dataset.delDoc);
+      if (error) return mainMsg(error.message, "error");
+      await refresh("Document deleted.");
+    };
+  });
+}
+
+async function onUploadDoc(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const file = f.get("file");
+  const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const path = me.id + "/" + Date.now() + "-" + safe;
+  const { error: upErr } = await sb.storage.from("documents").upload(path, file);
+  if (upErr) return mainMsg("Upload failed: " + upErr.message, "error");
+  const { error } = await sb.from("documents").insert({
+    owner_id: me.id, car_id: data.cars[0] ? data.cars[0].id : null,
+    name: f.get("name").trim(), storage_path: path });
+  if (error) return mainMsg(error.message, "error");
+  await refresh("Document uploaded.");
+}
+
+function renderExpenses() {
+  const month = todayISO().slice(0, 7);
+  const mine = data.expenses.filter((x) => x.expense_date.startsWith(month));
+  const monthTotal = mine.reduce((s, x) => s + Number(x.amount), 0);
+  const myShare = mine.reduce((s, x) => {
+    if (!x.group_id) return s + (x.paid_by === me.id ? Number(x.amount) : 0);
+    const n = groupMembers(x.group_id).length || 1;
+    return s + Number(x.amount) / n;
+  }, 0);
+
+  const settleBlocks = data.groups.map((g) => {
+    const bal = groupBalances(g.id);
+    const rows = Object.entries(bal).map(([id, v]) => `
+      <div class="row"><span>${esc(nameOf(id))}${id === me.id ? " (you)" : ""}</span>
+      <strong>${v > 0.005 ? "is owed " + eur(v)
+        : v < -0.005 ? "owes " + eur(-v) : "settled up"}</strong></div>`).join("");
+    return `<h3>${esc(g.name)}</h3>${rows}`;
+  }).join("");
+
+  const rows = data.expenses.slice(0, 30).map((x) => {
+    const g = data.groups.find((gr) => gr.id === x.group_id);
+    const n = g ? (groupMembers(g.id).length || 1) : 1;
+    return `<div class="row"><div>
+      <strong>${eur(x.amount)} · ${esc(x.category)}</strong>
+      <div class="sub">${fmtDate(x.expense_date)} · paid by ${esc(nameOf(x.paid_by))}
+      ${g ? " · " + esc(g.name) + " · your share " + eur(Number(x.amount) / n) : " · personal"}
+      ${x.note ? " · " + esc(x.note) : ""}</div></div>
+      ${(x.created_by === me.id || x.paid_by === me.id)
+        ? `<button class="small-btn danger" data-del-exp="${x.id}" type="button">Delete</button>` : ""}
+    </div>`;
+  }).join("");
+
+  $("view-expenses").innerHTML = `
+    <div class="card"><h2>This month</h2>
+      <div class="grid">
+        <div class="stat"><b>${eur(monthTotal)}</b><span>all expenses you can see</span></div>
+        <div class="stat"><b>${eur(myShare)}</b><span>your share</span></div>
+      </div>
+      ${settleBlocks ? `<h3>Settle up</h3>${settleBlocks}` : ""}
+    </div>
+    <div class="card"><h2>Add an expense</h2>
+      <form id="expenseForm">
+        <label>For
+          <select name="group_id" id="expGroup">
+            <option value="">Just me / personal</option>
+            ${data.groups.map((g) => `<option value="${g.id}">${esc(g.name)} (split equally)</option>`).join("")}
+          </select></label>
+        <label>Who paid? <select name="paid_by" id="expPaidBy"></select></label>
+        <label>Category
+          <select name="category">${CATEGORIES.map((c) =>
+            `<option value="${c}">${c[0].toUpperCase() + c.slice(1)}</option>`).join("")}</select></label>
+        <label>Amount (€) <input name="amount" type="number" step="0.01" min="0.01"
+          inputmode="decimal" required></label>
+        <label>Note (optional) <input name="note" placeholder="e.g. Circle K, M50 toll"></label>
+        <label>Date <input name="expense_date" type="date" value="${todayISO()}" required></label>
+        <button class="primary" type="submit">Save expense</button>
+      </form>
+    </div>
+    <div class="card"><h2>Recent expenses</h2>
+      ${rows || `<p class="muted">No expenses yet.</p>`}</div>`;
+
+  const refreshPayers = () => {
+    const gid = $("expGroup").value;
+    const people = gid ? groupMembers(gid).map((m) => m.user_id) : [me.id];
+    $("expPaidBy").innerHTML = people.map((id) =>
+      `<option value="${id}" ${id === me.id ? "selected" : ""}>${esc(nameOf(id))}</option>`).join("");
+  };
+  $("expGroup").onchange = refreshPayers;
+  refreshPayers();
+
+  $("expenseForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const { error } = await sb.from("expenses").insert({
+      group_id: f.get("group_id") || null,
+      car_id: data.cars[0] ? data.cars[0].id : null,
+      paid_by: f.get("paid_by"),          // attribution: who PAID
+      created_by: me.id,                    // who logged it (audit only)
+      category: f.get("category"),
+      amount: Number(f.get("amount")),
+      note: f.get("note").trim() || null,
+      expense_date: f.get("expense_date")
+    });
+    if (error) return mainMsg(error.message, "error");
+    await refresh("Expense saved.");
+  };
+  document.querySelectorAll("[data-del-exp]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("Delete this expense?")) return;
+      const { error } = await sb.from("expenses").delete().eq("id", b.dataset.delExp);
+      if (error) return mainMsg(error.message, "error");
+      await refresh("Expense deleted.");
+    };
+  });
+}
+
+function inviteLink(code) {
+  return location.origin + location.pathname + "?join=" + code;
+}
+
+function renderGroups() {
+  const blocks = data.groups.map((g) => {
+    const members = groupMembers(g.id);
+    const isOwner = g.owner_id === me.id;
+    return `<div class="card">
+      <h2>${esc(g.name)}</h2>
+      <p class="muted small">Invite link — send this to the people you drive with.
+        They create their own account (with their car), then they’re in.</p>
+      <p class="invite">${esc(inviteLink(g.invite_code))}</p>
+      <p>Join code: <strong>${esc(g.invite_code)}</strong></p>
+      <button class="small-btn" data-copy="${esc(inviteLink(g.invite_code))}" type="button">Copy invite link</button>
+      ${navigator.share ? `<button class="small-btn" data-share="${esc(inviteLink(g.invite_code))}" data-gname="${esc(g.name)}" type="button">Share…</button>` : ""}
+      <h3>Members (${members.length})</h3>
+      ${members.map((m) => `<div class="row"><span>${esc(nameOf(m.user_id))}${m.user_id === me.id ? " (you)" : ""}</span>
+        <span class="badge">${m.role}</span></div>`).join("")}
+      <p style="margin-top:14px">
+        ${isOwner
+          ? `<button class="danger" data-del-group="${g.id}" type="button">Delete group</button>`
+          : `<button class="danger" data-leave-group="${g.id}" type="button">Leave group</button>`}
+      </p>
+    </div>`;
+  }).join("");
+
+  $("view-groups").innerHTML = `
+    <div class="card"><h2>Create a group</h2>
+      <p class="muted small">For people who drive regularly together — your house,
+        family, friends. You’ll get a shareable invite link straight away.</p>
+      <form id="groupForm">
+        <label>Group name <input name="name" required placeholder="e.g. House car"></label>
+        <button class="primary" type="submit">Create group &amp; get invite link</button>
+      </form>
+    </div>
+    <div class="card"><h2>Join a group</h2>
+      <form id="joinForm">
+        <label>Invite code <input name="code" required placeholder="e.g. K7QX2M"
+          autocapitalize="characters"></label>
+        <button class="primary" type="submit">Join group</button>
+      </form>
+    </div>
+    ${blocks}`;
+
+  $("groupForm").onsubmit = onCreateGroup;
+  $("joinForm").onsubmit = async (e) => {
+    e.preventDefault();
+    await joinGroup(new FormData(e.target).get("code"));
+  };
+  document.querySelectorAll("[data-copy]").forEach((b) => {
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy); mainMsg("Invite link copied.", "ok"); }
+      catch { mainMsg("Copy failed — long-press the link to copy it.", "error"); }
+    };
+  });
+  document.querySelectorAll("[data-share]").forEach((b) => {
+    b.onclick = () => navigator.share({
+      title: "Join my Karvault group",
+      text: "Join “" + b.dataset.gname + "” on Karvault:",
+      url: b.dataset.share }).catch(() => {});
+  });
+  document.querySelectorAll("[data-del-group]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("Delete this group for everyone? Its shared trips and expenses will be deleted too.")) return;
+      const { error } = await sb.from("groups").delete().eq("id", b.dataset.delGroup);
+      if (error) return mainMsg(error.message, "error");
+      await refresh("Group deleted.");
+    };
+  });
+  document.querySelectorAll("[data-leave-group]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("Leave this group?")) return;
+      const { error } = await sb.from("group_members").delete()
+        .eq("group_id", b.dataset.leaveGroup).eq("user_id", me.id);
+      if (error) return mainMsg(error.message, "error");
+      await refresh("You left the group.");
+    };
+  });
+}
+
+function makeInviteCode() {
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no look-alikes
+  let code = "";
+  const buf = new Uint32Array(6);
+  crypto.getRandomValues(buf);
+  buf.forEach((n) => { code += chars[n % chars.length]; });
+  return code;
+}
+
+async function onCreateGroup(e) {
+  e.preventDefault();
+  const name = new FormData(e.target).get("name").trim();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: group, error } = await sb.from("groups")
+      .insert({ name, owner_id: me.id, invite_code: makeInviteCode() })
+      .select().single();
+    if (error) {
+      if (error.code === "23505") continue; // invite code clash — retry
+      return mainMsg(error.message, "error");
+    }
+    const { error: mErr } = await sb.from("group_members")
+      .insert({ group_id: group.id, user_id: me.id, role: "owner" });
+    if (mErr) return mainMsg(mErr.message, "error");
+    await refresh("Group created — share the invite link below. 🎉");
+    showView("groups");
+    return;
+  }
+  mainMsg("Could not create the group, please try again.", "error");
+}
+
+async function joinGroup(code) {
+  const { data: group, error } = await sb.rpc("join_group_by_code",
+    { code: String(code || "").trim() });
+  if (error) { mainMsg(error.message, "error"); showView("groups"); return; }
+  await refresh("You joined “" + group.name + "”. Its shared trips and " +
+    "expenses now connect to your account.");
+  showView("groups");
+}
+
+async function refresh(message) {
+  await loadAll();
+  renderAll();
+  showView(currentView);
+  if (message) mainMsg(message, "ok");
+}
+
+boot();
