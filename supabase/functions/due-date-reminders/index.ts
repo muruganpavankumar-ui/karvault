@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
     return { days: d, date: t.toISOString().slice(0, 10) };
   });
 
-  let sent = 0;
+  let sent = 0; const debug: any[] = [];
   for (const { days, date } of targets) {
     const { data: rows } = await supabase
       .from("car_dates")
@@ -55,6 +55,7 @@ Deno.serve(async (req) => {
           to: [email], subject, html,
         }),
       });
+      debug.push({ kind: row.kind, date, status: res.status, body: (await res.clone().text()).slice(0,200) });
       if (res.ok) {
         await supabase.from("reminder_log").insert({
           car_date_id: row.id, owner_id: row.owner_id, days_before: days, due_date: date,
@@ -63,6 +64,6 @@ Deno.serve(async (req) => {
       }
     }
   }
-  return Response.json({ sent });
+  return Response.json({ sent, debug });
 });
 // deploy trigger
