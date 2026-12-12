@@ -174,7 +174,7 @@ async function onLogin(e) {
   const { data, error } = await sb.auth.signInWithPassword({
     email: f.get("email").trim(), password: f.get("password") });
   if (error) return setAuthMsg(esc(error.message) + " " +
-    actBtn("forgot", "Forgot password?") + " or " + actBtn("register", "Register") + ".",
+    actBtn("register", "Register") + ".",
     "error", f.get("email").trim());
   await enterApp(data.user);
 }
