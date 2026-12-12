@@ -44,6 +44,14 @@
         <p id="loginEmailHint" class="msg small" role="status"></p>
         <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
         <button class="primary" type="submit">Log in</button>
+        <p class="small"><button id="forgotBtn" class="linklike" type="button">Forgot password?</button></p>
+      </form>
+
+      <form id="resetForm" class="hidden">
+        <p class="muted small">Set a new password for your account.</p>
+        <label>New password <input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label>Repeat new password <input name="password2" type="password" autocomplete="new-password" minlength="6" required></label>
+        <button class="primary" type="submit">Save new password</button>
       </form>
 
       <form id="registerForm" class="hidden">

@@ -41,6 +41,8 @@ async function boot() {
   $("tabRegister").onclick = () => switchAuthTab(false);
   $("loginForm").onsubmit = onLogin;
   $("registerForm").onsubmit = onRegister;
+  $("forgotBtn").onclick = onForgotPassword;
+  $("resetForm").onsubmit = onResetPassword;
   watchEmail("loginForm", "loginEmailHint", true);
   watchEmail("registerForm", "registerEmailHint", false);
   $("logoutBtn").onclick = async () => { await sb.auth.signOut(); location.reload(); };
@@ -48,12 +50,15 @@ async function boot() {
     b.onclick = () => showView(b.dataset.view);
   });
 
+  const recovering = /type=recovery/.test(location.hash);
   const { data: { session } } = await sb.auth.getSession();
-  if (session) await enterApp(session.user);
+  if (recovering && session) showResetForm();
+  else if (session) await enterApp(session.user);
   else $("authScreen").classList.remove("hidden");
 
-  sb.auth.onAuthStateChange(async (_event, session) => {
-    if (session && !me) await enterApp(session.user);
+  sb.auth.onAuthStateChange(async (event, session) => {
+    if (event === "PASSWORD_RECOVERY") { showResetForm(); return; }
+    if (session && !me && !recovering) await enterApp(session.user);
   });
 }
 
@@ -85,6 +90,40 @@ function watchEmail(formId, hintId, isLogin) {
       }
     }, 500);
   });
+}
+
+function showResetForm() {
+  $("authScreen").classList.remove("hidden");
+  $("loginForm").classList.add("hidden");
+  $("registerForm").classList.add("hidden");
+  $("resetForm").classList.remove("hidden");
+  setMsg($("authMsg"), "Choose a new password to finish resetting.", "ok");
+}
+
+async function onForgotPassword() {
+  const email = document.querySelector('#loginForm input[name="email"]').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    return setMsg($("authMsg"), "Type your email above first, then tap Forgot password.", "error");
+  const { data: exists } = await sb.rpc("email_exists", { check_email: email });
+  if (exists === false)
+    return setMsg($("authMsg"), "No account with this email — tap Create account to register.", "error");
+  const { error } = await sb.auth.resetPasswordForEmail(email, {
+    redirectTo: "https://muruganpavankumar-ui.github.io/karvault/" });
+  if (error) return setMsg($("authMsg"), error.message, "error");
+  setMsg($("authMsg"),
+    "Password reset email sent. Open the link in it to set a new password.", "ok");
+}
+
+async function onResetPassword(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  if (f.get("password") !== f.get("password2"))
+    return setMsg($("authMsg"), "The two passwords do not match.", "error");
+  const { data, error } = await sb.auth.updateUser({ password: f.get("password") });
+  if (error) return setMsg($("authMsg"), error.message, "error");
+  history.replaceState(null, "", location.pathname);
+  setMsg($("authMsg"), "Password updated — welcome back.", "ok");
+  if (data.user) await enterApp(data.user);
 }
 
 function switchAuthTab(login) {

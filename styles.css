@@ -69,3 +69,5 @@ button.small-btn{padding:6px 10px;font-size:14px}
 code{background:#eef4f2;padding:1px 5px;border-radius:5px}
 ol li{margin:8px 0}
 @media (min-width:700px){.grid{grid-template-columns:repeat(4,1fr)}}
+
+.linklike{background:none;border:none;color:var(--accent,#0f766e);text-decoration:underline;cursor:pointer;padding:0;font:inherit}
