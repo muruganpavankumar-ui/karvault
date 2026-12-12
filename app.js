@@ -41,6 +41,8 @@ async function boot() {
   $("tabRegister").onclick = () => switchAuthTab(false);
   $("loginForm").onsubmit = onLogin;
   $("registerForm").onsubmit = onRegister;
+  watchEmail("loginForm", "loginEmailHint", true);
+  watchEmail("registerForm", "registerEmailHint", false);
   $("logoutBtn").onclick = async () => { await sb.auth.signOut(); location.reload(); };
   document.querySelectorAll("#bottomNav button").forEach((b) => {
     b.onclick = () => showView(b.dataset.view);
@@ -52,6 +54,36 @@ async function boot() {
 
   sb.auth.onAuthStateChange(async (_event, session) => {
     if (session && !me) await enterApp(session.user);
+  });
+}
+
+/* As soon as a valid-looking email is typed, check whether an
+   account exists and guide the user to the right tab. */
+function watchEmail(formId, hintId, isLogin) {
+  const input = document.querySelector("#" + formId + ' input[name="email"]');
+  const hint = $(hintId);
+  let timer = null, lastChecked = "";
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const email = input.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setMsg(hint, ""); return; }
+    timer = setTimeout(async () => {
+      if (email === lastChecked) return;
+      lastChecked = email;
+      const { data, error } = await sb.rpc("email_exists", { check_email: email });
+      if (error || input.value.trim() !== email) return;
+      if (isLogin) {
+        setMsg(hint, data
+          ? "Account found — enter your password to log in."
+          : "No account with this email yet — tap Create account to register.",
+          data ? "ok" : "error");
+      } else {
+        setMsg(hint, data
+          ? "This email already has an account — tap Log in instead."
+          : "Email available — you can create your account.",
+          data ? "error" : "ok");
+      }
+    }, 500);
   });
 }
 
