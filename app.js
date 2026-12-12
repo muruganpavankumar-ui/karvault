@@ -106,7 +106,7 @@ function watchEmail(formId, hintId, isLogin) {
       hint.className = "msg small " + ((isLogin ? data : !data) ? "ok" : "error");
       if (isLogin) {
         hint.innerHTML = data
-          ? 'Account found — enter your password to log in. <button type="button" class="linklike" data-act="forgot">Forgot password?</button>'
+          ? ""
           : 'No account with this email yet — <button type="button" class="linklike" data-act="register">Register</button> to register.';
       } else {
         hint.innerHTML = data
