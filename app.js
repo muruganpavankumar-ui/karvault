@@ -32,6 +32,32 @@ function setMsg(el, text, kind) {
 }
 const mainMsg = (t, k) => setMsg($("mainMsg"), t, k);
 
+/* Auth message with clickable Log in / Register / Forgot password actions.
+   Used for hint AND submit-error messages so neither is plain text. */
+function setAuthMsg(html, kind, email) {
+  const el = $("authMsg");
+  el.innerHTML = html || "";
+  el.className = "msg" + (kind ? " " + kind : "");
+  wireAuthActions(el, email);
+}
+function wireAuthActions(el, email) {
+  el.querySelectorAll("button[data-act]").forEach((b) => {
+    b.onclick = () => {
+      const target = b.dataset.act === "register" ? "registerForm" : "loginForm";
+      switchAuthTab(b.dataset.act !== "register");
+      if (email) {
+        const em = document.querySelector("#" + target + ' input[name="email"]');
+        em.value = email;
+        em.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      if (b.dataset.act === "forgot") onForgotPassword();
+      else document.querySelector("#" + target + ' input[name="password"]').focus();
+    };
+  });
+}
+const actBtn = (act, label) =>
+  '<button type="button" class="linklike" data-act="' + act + '">' + label + "</button>";
+
 /* ------------------------------------------------------------ boot/auth */
 async function boot() {
   if (!configured) { $("setupScreen").classList.remove("hidden"); return; }
@@ -87,17 +113,7 @@ function watchEmail(formId, hintId, isLogin) {
           ? 'This email already has an account — <button type="button" class="linklike" data-act="login">Log in</button> instead, or <button type="button" class="linklike" data-act="forgot">Forgot password?</button>'
           : "Email available — you can register.";
       }
-      hint.querySelectorAll("button[data-act]").forEach((b) => {
-        b.onclick = () => {
-          const target = b.dataset.act === "register" ? "registerForm" : "loginForm";
-          switchAuthTab(b.dataset.act !== "register");
-          const em = document.querySelector("#" + target + ' input[name="email"]');
-          em.value = email;
-          em.dispatchEvent(new Event("input", { bubbles: true }));
-          if (b.dataset.act === "forgot") onForgotPassword();
-          else document.querySelector("#" + target + ' input[name="password"]').focus();
-        };
-      });
+      wireAuthActions(hint, email);
     }, 500);
   });
 }
@@ -116,7 +132,7 @@ async function onForgotPassword() {
     return setMsg($("authMsg"), "Type your email above first, then tap Forgot password.", "error");
   const { data: exists } = await sb.rpc("email_exists", { check_email: email });
   if (exists === false)
-    return setMsg($("authMsg"), "No account with this email — tap Register to register.", "error");
+    return setAuthMsg("No account with this email — " + actBtn("register", "Register") + " instead.", "error", email);
   const { error } = await sb.auth.resetPasswordForEmail(email, {
     redirectTo: "https://muruganpavankumar-ui.github.io/karvault/" });
   if (error) return setMsg($("authMsg"), error.message, "error");
@@ -149,7 +165,9 @@ async function onLogin(e) {
   const f = new FormData(e.target);
   const { data, error } = await sb.auth.signInWithPassword({
     email: f.get("email").trim(), password: f.get("password") });
-  if (error) return setMsg($("authMsg"), error.message, "error");
+  if (error) return setAuthMsg(esc(error.message) + " " +
+    actBtn("forgot", "Forgot password?") + " or " + actBtn("register", "Register") + ".",
+    "error", f.get("email").trim());
   await enterApp(data.user);
 }
 
@@ -172,15 +190,15 @@ async function onRegister(e) {
     email: f.get("email").trim(), password: f.get("password"),
     options: { data: { name: pending.name },
       emailRedirectTo: "https://muruganpavankumar-ui.github.io/karvault/" } });
-  if (error) return setMsg($("authMsg"),
-    /already registered|already exists/i.test(error.message)
-      ? "That email already has an account — tap Log in instead."
-      : error.message, "error");
+  if (error) return /already registered|already exists/i.test(error.message)
+    ? setAuthMsg("That email already has an account — " + actBtn("login", "Log in") +
+        " instead, or " + actBtn("forgot", "Forgot password?"), "error", f.get("email").trim())
+    : setMsg($("authMsg"), error.message, "error");
   // Email confirmation is off, so sign-up returns a session and the
   // user goes straight into the app with their car registered.
   if (data.session) await enterApp(data.user);
-  else setMsg($("authMsg"),
-    "Account created. Now log in — your car will be registered then.", "ok");
+  else setAuthMsg("Account created. Now " + actBtn("login", "Log in") +
+    " — your car will be registered then.", "ok", f.get("email").trim());
 }
 
 /* Make sure profile + at least one car exist for this account. */
