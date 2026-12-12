@@ -77,7 +77,6 @@ async function boot() {
   $("registerForm").onsubmit = onRegister;
   $("forgotBtn").onclick = onForgotPassword;
   $("resetForm").onsubmit = onResetPassword;
-  watchEmail("loginForm", "loginEmailHint", true);
   watchEmail("registerForm", "registerEmailHint", false);
   $("logoutBtn").onclick = async () => { await sb.auth.signOut(); location.reload(); };
   document.querySelectorAll("#bottomNav button").forEach((b) => {
@@ -173,7 +172,7 @@ async function onLogin(e) {
   const f = new FormData(e.target);
   const { data, error } = await sb.auth.signInWithPassword({
     email: f.get("email").trim(), password: f.get("password") });
-  if (error) return setAuthMsg(esc(error.message) + ". New here? " + actBtn("register", "Register") + ".",
+  if (error) return setAuthMsg("Invalid email/password credentials. New here? " + actBtn("register", "Register") + ".",
     "error", f.get("email").trim());
   await enterApp(data.user);
 }
