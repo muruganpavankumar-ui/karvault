@@ -17,7 +17,14 @@
 - Documents stored with your car, such as insurance certificates, NCT records and service receipts.
 - Your personal driving stats and expenses, with monthly totals.
 
-### Groups (for people who drive together)
+### Email reminders
+
+Karvault emails you about your NCT, motor tax, insurance and service dates
+**a week before, a day before, and on the due date**, so nothing expires
+without warning. Reminders are checked daily and each one is sent only once
+per due date.
+
+## Groups (for people who drive together)
 - Create a group in one step and share the **invite link** (or join code) with the people you drive with regularly.
 - When someone joins, their membership connects to their own account, so their trips and expenses are tracked properly.
 - Group owners can delete a group; members can leave.
