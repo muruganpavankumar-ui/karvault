@@ -43,6 +43,7 @@ function setAuthMsg(html, kind, email) {
 function wireAuthActions(el, email) {
   el.querySelectorAll("button[data-act]").forEach((b) => {
     b.onclick = () => {
+      if (b.dataset.act === "forgot") { showForgotForm(); return; }
       const target = b.dataset.act === "register" ? "registerForm" : "loginForm";
       switchAuthTab(b.dataset.act !== "register");
       if (email) {
@@ -50,8 +51,7 @@ function wireAuthActions(el, email) {
         em.value = email;
         em.dispatchEvent(new Event("input", { bubbles: true }));
       }
-      if (b.dataset.act === "forgot") showForgotForm(email);
-      else document.querySelector("#" + target + ' input[name="password"]').focus();
+      document.querySelector("#" + target + ' input[name="password"]').focus();
     };
   });
 }
@@ -75,7 +75,7 @@ async function boot() {
   $("tabRegister").onclick = () => switchAuthTab(false);
   $("loginForm").onsubmit = onLogin;
   $("registerForm").onsubmit = onRegister;
-  $("forgotBtn").onclick = showForgotForm;
+  $("forgotBtn").onclick = () => showForgotForm();
   $("forgotForm").onsubmit = onForgotPassword;
   $("forgotBackBtn").onclick = () => switchAuthTab(true);
   $("resetForm").onsubmit = onResetPassword;
@@ -135,12 +135,12 @@ function showResetForm() {
   setMsg($("authMsg"), "Choose a new password to finish resetting.", "ok");
 }
 
-function showForgotForm(email) {
+function showForgotForm() {
   $("loginForm").classList.add("hidden");
   $("registerForm").classList.add("hidden");
   $("resetForm").classList.add("hidden");
   $("forgotForm").classList.remove("hidden");
-  if (email) document.querySelector('#forgotForm input[name="email"]').value = email;
+  document.querySelector('#forgotForm input[name="email"]').value = "";
   setMsg($("authMsg"), "");
   document.querySelector('#forgotForm input[name="email"]').focus();
 }
