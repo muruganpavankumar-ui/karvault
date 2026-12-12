@@ -77,17 +77,27 @@ function watchEmail(formId, hintId, isLogin) {
       lastChecked = email;
       const { data, error } = await sb.rpc("email_exists", { check_email: email });
       if (error || input.value.trim() !== email) return;
+      hint.className = "msg small " + ((isLogin ? data : !data) ? "ok" : "error");
       if (isLogin) {
-        setMsg(hint, data
-          ? "Account found — enter your password to log in."
-          : "No account with this email yet — tap Create account to register.",
-          data ? "ok" : "error");
+        hint.innerHTML = data
+          ? 'Account found — enter your password to log in. <button type="button" class="linklike" data-act="forgot">Forgot password?</button>'
+          : 'No account with this email yet — <button type="button" class="linklike" data-act="register">Create account</button> to register.';
       } else {
-        setMsg(hint, data
-          ? "This email already has an account — tap Log in instead."
-          : "Email available — you can create your account.",
-          data ? "error" : "ok");
+        hint.innerHTML = data
+          ? 'This email already has an account — <button type="button" class="linklike" data-act="login">Log in</button> instead, or <button type="button" class="linklike" data-act="forgot">Forgot password?</button>'
+          : "Email available — you can create your account.";
       }
+      hint.querySelectorAll("button[data-act]").forEach((b) => {
+        b.onclick = () => {
+          const target = b.dataset.act === "register" ? "registerForm" : "loginForm";
+          switchAuthTab(b.dataset.act !== "register");
+          const em = document.querySelector("#" + target + ' input[name="email"]');
+          em.value = email;
+          em.dispatchEvent(new Event("input", { bubbles: true }));
+          if (b.dataset.act === "forgot") onForgotPassword();
+          else document.querySelector("#" + target + ' input[name="password"]').focus();
+        };
+      });
     }, 500);
   });
 }
