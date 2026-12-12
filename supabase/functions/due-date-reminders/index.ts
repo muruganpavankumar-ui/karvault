@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
   for (const { days, date } of targets) {
     const { data: rows, error: qerr } = await supabase
       .from("car_dates")
-      .select("id, owner_id, kind, due_date, cars(make, model, registration)")
+      .select("id, owner_id, kind, due_date, cars(make, model, reg)")
       .eq("due_date", date);
     debug.push({ date, count: rows?.length ?? null, error: qerr?.message ?? null });
     for (const row of rows ?? []) {
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
       const when = days === 0 ? "is due today" : days === 1 ? "is due tomorrow" : "is due in 7 days";
       const subject = `Karvault: ${LABELS[row.kind] ?? row.kind} ${when} (${date})`;
       const html = `<p>Hi,</p><p>The <strong>${LABELS[row.kind] ?? row.kind}</strong> for your ${carName}` +
-        `${car?.registration ? ` (${car.registration})` : ""} <strong>${when}</strong> — ${date}.</p>` +
+        `${car?.reg ? ` (${car.registration})` : ""} <strong>${when}</strong> — ${date}.</p>` +
         `<p>Open Karvault to check your dates and documents.</p>`;
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
