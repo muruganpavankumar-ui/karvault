@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0b5a54"/>
+  <rect x="36" y="36" width="440" height="440" rx="88" fill="none" stroke="#f5b942" stroke-width="10" opacity="0.55"/>
+  <!-- K: vertical stroke is a car seen from the side, diagonals form the K -->
+  <path d="M150 110 h64 v118 l118-118 h84 L282 252 l142 150 h-88 L214 272 v130 h-64 Z" fill="#ffffff"/>
+  <!-- vault dial -->
+  <circle cx="214" cy="256" r="34" fill="#f5b942"/>
+  <circle cx="214" cy="256" r="15" fill="#0b5a54"/>
+  <g stroke="#0b5a54" stroke-width="7" stroke-linecap="round">
+    <path d="M214 228 v10"/><path d="M214 274 v10"/>
+    <path d="M186 256 h10"/><path d="M232 256 h10"/>
+  </g>
+  <!-- wheels -->
+  <circle cx="182" cy="428" r="20" fill="#f5b942"/>
+  <circle cx="392" cy="428" r="20" fill="#f5b942"/>
+</svg>
