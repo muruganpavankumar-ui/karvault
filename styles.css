@@ -113,3 +113,21 @@ ol li{margin:8px 0}
 @media (min-width:1400px){
   .wrap{max-width:1240px}
 }
+
+/* ---------- UI polish ---------- */
+.hero{padding:20px 18px}
+.hero h1{font-size:23px}
+.hero p{font-size:14.5px}
+@media (max-width:899px){
+  .hero p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+}
+.card{box-shadow:0 2px 10px rgba(20,32,30,.07)}
+h2{letter-spacing:-.01em}
+input,select,textarea{background:#fbfdfc}
+input::placeholder{color:#9db3ae}
+button.primary{border-radius:12px;box-shadow:0 4px 14px rgba(15,118,110,.28)}
+.tab{border-radius:12px;padding:12px}
+.bottomnav button.active{background:#e6f2ef;border-radius:12px;margin:4px}
+.stat{background:linear-gradient(180deg,#f7fbf9,#eef6f3)}
+.row .sub{margin-top:1px}
+.badge{padding:3px 10px}
