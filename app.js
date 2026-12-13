@@ -544,22 +544,23 @@ function renderCar() {
   const carBlocks = data.cars.map((car) => {
     const dates = Object.keys(DATE_KINDS).map((kind) => {
       const d = data.dates.find((x) => x.car_id === car.id && x.kind === kind);
-      return `<div class="row"><div><strong>${DATE_KINDS[kind]}</strong>
-        <div class="sub">${d ? fmtDate(d.due_date) + (d.reminder_date ? " · remind " + fmtDate(d.reminder_date) : "") : "Not set"}</div></div>
-        ${d ? dueBadge(d.due_date) : ""}</div>`;
+      return `<div class="date-item">
+        <div class="row"><div><strong>${DATE_KINDS[kind]}</strong>
+          <div class="sub">${d ? fmtDate(d.due_date) + (d.reminder_date ? " · remind " + fmtDate(d.reminder_date) : "") : "Not set"}</div></div>
+          <span class="date-actions">${d ? dueBadge(d.due_date) : ""}
+          <button class="small-btn edit-date-btn" type="button" data-car="${car.id}" data-kind="${kind}">${d ? "Edit" : "Add"}</button></span></div>
+        <form class="dateForm hidden" data-car="${car.id}" data-kind="${kind}">
+          <label>Due date <input name="due_date" type="date" value="${d ? d.due_date : ""}" required></label>
+          <label>Reminder date (optional) <input name="reminder_date" type="date" value="${d && d.reminder_date ? d.reminder_date : ""}"></label>
+          <p class="muted small">We email you on the reminder date, plus a week before, a day before and on the due date.</p>
+          <div class="form-actions"><button class="primary" type="submit">Save</button>
+          <button class="small-btn cancel-date-btn" type="button">Cancel</button></div>
+        </form>
+      </div>`;
     }).join("");
     return `<div class="card">
       <h2>${esc(car.make)} ${esc(car.model)} ${car.year ? "(" + car.year + ")" : ""}</h2>
       <p class="muted">${esc(car.reg)}</p>${dates}
-      <form class="dateForm" data-car="${car.id}">
-        <label>Set a date
-          <select name="kind">${Object.entries(DATE_KINDS)
-            .map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
-        <label>Due date <input name="due_date" type="date" required></label>
-        <label>Reminder date (optional) <input name="reminder_date" type="date"></label>
-        <p class="muted small">We email you on the reminder date, plus a week before, a day before and on the due date.</p>
-        <button class="primary" type="submit">Save date</button>
-      </form>
     </div>`;
   }).join("");
 
@@ -591,13 +592,24 @@ function renderCar() {
       </form>
     </div>`;
 
+  document.querySelectorAll(".edit-date-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const form = btn.closest(".date-item").querySelector(".dateForm");
+      const wasHidden = form.classList.contains("hidden");
+      document.querySelectorAll(".dateForm").forEach((f) => f.classList.add("hidden"));
+      if (wasHidden) form.classList.remove("hidden");
+    };
+  });
+  document.querySelectorAll(".cancel-date-btn").forEach((btn) => {
+    btn.onclick = () => btn.closest(".dateForm").classList.add("hidden");
+  });
   document.querySelectorAll(".dateForm").forEach((form) => {
     form.onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(form);
       const { error } = await sb.from("car_dates").upsert({
         car_id: form.dataset.car, owner_id: me.id,
-        kind: f.get("kind"), due_date: f.get("due_date"), reminder_date: f.get("reminder_date") || null
+        kind: form.dataset.kind, due_date: f.get("due_date"), reminder_date: f.get("reminder_date") || null
       }, { onConflict: "car_id,kind" });
       if (error) return mainMsg(error.message, "error");
       await refresh("Date saved.");

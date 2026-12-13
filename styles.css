@@ -204,3 +204,9 @@ button.primary:active,button.primary:hover{background:#0f766e}
 .forgot-icon{width:56px;height:56px;margin:0 auto 12px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:26px;background:linear-gradient(135deg,#0f766e,#134e4a);box-shadow:0 8px 20px rgba(15,118,110,.28)}
 .forgot-head h3{margin:0 0 6px;font-size:20px;letter-spacing:-.02em}
 .forgot-head p{margin:0}
+
+.date-actions{display:flex;align-items:center;gap:8px}
+.edit-date-btn{border-radius:999px;padding:6px 14px;font-weight:600}
+.dateForm{margin:10px 0 4px;padding:14px;background:#f4f6f5;border-radius:16px}
+.form-actions{display:flex;gap:10px;align-items:center}
+.form-actions .primary{flex:1}
