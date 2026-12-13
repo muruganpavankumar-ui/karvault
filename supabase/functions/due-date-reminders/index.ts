@@ -24,6 +24,49 @@ Deno.serve(async (req) => {
   });
 
   let sent = 0; const debug: any[] = [];
+  // Custom reminder dates chosen by the user
+  {
+    const todayStr = today.toISOString().slice(0, 10);
+    const { data: rows, error: qerr } = await supabase
+      .from("car_dates")
+      .select("id, owner_id, kind, due_date, reminder_date, cars(make, model, reg)")
+      .eq("reminder_date", todayStr);
+    debug.push({ reminder_date: todayStr, count: rows?.length ?? null, error: qerr?.message ?? null });
+    for (const row of rows ?? []) {
+      const { data: already } = await supabase.from("reminder_log")
+        .select("id").eq("car_date_id", row.id).eq("days_before", -1)
+        .eq("due_date", row.due_date).maybeSingle();
+      if (already) continue;
+      const { data: user } = await supabase.auth.admin.getUserById(row.owner_id);
+      const email = user?.user?.email;
+      if (!email) continue;
+      const car = row.cars as any;
+      const carName = [car?.make, car?.model].filter(Boolean).join(" ") || "your car";
+      const label = LABELS[row.kind] ?? row.kind;
+      const subject = `KarVault reminder: ${label} due ${row.due_date}`;
+      const html = `<p>Hi,</p><p>This is your reminder for the <strong>${label}</strong> on your ${carName}` +
+        `${car?.reg ? ` (${car.reg})` : ""}, due <strong>${row.due_date}</strong>.</p>` +
+        `<p>Open KarVault to check your dates and documents: https://karvault.online</p>`;
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: Deno.env.get("REMINDER_FROM") ?? "Karvault <reminders@karvault.online>",
+          to: [email], subject, html,
+        }),
+      });
+      debug.push({ kind: row.kind, reminder_date: todayStr, status: res.status });
+      if (res.ok) {
+        await supabase.from("reminder_log").insert({
+          car_date_id: row.id, owner_id: row.owner_id, days_before: -1, due_date: row.due_date,
+        });
+        sent++;
+      }
+    }
+  }
   for (const { days, date } of targets) {
     const { data: rows, error: qerr } = await supabase
       .from("car_dates")

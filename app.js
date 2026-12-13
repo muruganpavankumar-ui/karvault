@@ -545,7 +545,7 @@ function renderCar() {
     const dates = Object.keys(DATE_KINDS).map((kind) => {
       const d = data.dates.find((x) => x.car_id === car.id && x.kind === kind);
       return `<div class="row"><div><strong>${DATE_KINDS[kind]}</strong>
-        <div class="sub">${d ? fmtDate(d.due_date) : "Not set"}</div></div>
+        <div class="sub">${d ? fmtDate(d.due_date) + (d.reminder_date ? " · remind " + fmtDate(d.reminder_date) : "") : "Not set"}</div></div>
         ${d ? dueBadge(d.due_date) : ""}</div>`;
     }).join("");
     return `<div class="card">
@@ -556,6 +556,8 @@ function renderCar() {
           <select name="kind">${Object.entries(DATE_KINDS)
             .map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
         <label>Due date <input name="due_date" type="date" required></label>
+        <label>Reminder date (optional) <input name="reminder_date" type="date"></label>
+        <p class="muted small">We email you on the reminder date, plus a week before, a day before and on the due date.</p>
         <button class="primary" type="submit">Save date</button>
       </form>
     </div>`;
@@ -595,7 +597,7 @@ function renderCar() {
       const f = new FormData(form);
       const { error } = await sb.from("car_dates").upsert({
         car_id: form.dataset.car, owner_id: me.id,
-        kind: f.get("kind"), due_date: f.get("due_date")
+        kind: f.get("kind"), due_date: f.get("due_date"), reminder_date: f.get("reminder_date") || null
       }, { onConflict: "car_id,kind" });
       if (error) return mainMsg(error.message, "error");
       await refresh("Date saved.");
