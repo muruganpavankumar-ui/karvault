@@ -604,6 +604,8 @@ function renderCar() {
     const due = form.querySelector('[name="due_date"]');
     const rem = form.querySelector('[name="reminder_date"]');
     due.onchange = () => { rem.max = due.value; };
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (!rem.value || rem.value >= todayStr) rem.min = todayStr;
   });
   document.querySelectorAll(".cancel-date-btn").forEach((btn) => {
     btn.onclick = () => btn.closest(".dateForm").classList.add("hidden");
@@ -614,6 +616,8 @@ function renderCar() {
       const f = new FormData(form);
       if (f.get("reminder_date") && f.get("reminder_date") > f.get("due_date"))
         return mainMsg("Reminder date cannot be after the due date.", "error");
+      if (f.get("reminder_date") && f.get("reminder_date") < new Date().toISOString().slice(0, 10))
+        return mainMsg("Reminder date cannot be in the past.", "error");
       const { error } = await sb.from("car_dates").upsert({
         car_id: form.dataset.car, owner_id: me.id,
         kind: form.dataset.kind, due_date: f.get("due_date"), reminder_date: f.get("reminder_date") || null
