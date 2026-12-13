@@ -631,11 +631,16 @@ function renderCar() {
   $("carForm").onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
+    const reg = f.get("reg").trim().toUpperCase();
+    const norm = (r) => r.replace(/\s+/g, "").toUpperCase();
+    if (data.cars.some((c) => norm(c.reg) === norm(reg)))
+      return mainMsg("This car is already added.", "error");
     const { error } = await sb.from("cars").insert({
       owner_id: me.id, make: f.get("make").trim(), model: f.get("model").trim(),
-      reg: f.get("reg").trim().toUpperCase(),
+      reg,
       year: f.get("year") ? Number(f.get("year")) : null });
-    if (error) return mainMsg(error.message, "error");
+    if (error) return mainMsg(
+      /duplicate|unique/i.test(error.message) ? "This car is already added." : error.message, "error");
     await refresh("Car added.");
   };
   $("docForm").onsubmit = onUploadDoc;
