@@ -151,7 +151,7 @@ async function onForgotPassword(e) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return setMsg($("authMsg"), "Enter a valid email address.", "error");
   await sb.auth.resetPasswordForEmail(email, {
-    redirectTo: "https://muruganpavankumar-ui.github.io/karvault/" });
+    redirectTo: "https://karvault.online/" });
   setMsg($("authMsg"),
     "If this email is registered with us, you will receive a password reset link.", "ok");
 }
@@ -206,7 +206,7 @@ async function onRegister(e) {
   const { data, error } = await sb.auth.signUp({
     email: f.get("email").trim(), password: f.get("password"),
     options: { data: { name: pending.name },
-      emailRedirectTo: "https://muruganpavankumar-ui.github.io/karvault/" } });
+      emailRedirectTo: "https://karvault.online/" } });
   if (error) return /already registered|already exists/i.test(error.message)
     ? setAuthMsg("That email already has an account — " + actBtn("login", "Log in") +
         " instead, or " + actBtn("forgot", "Forgot password?"), "error", f.get("email").trim())

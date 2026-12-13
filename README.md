@@ -2,7 +2,7 @@
 
 **Karvault** is a simple web app for people who share a car or drive together regularly. It keeps your car details, important dates, documents, trips and shared costs in one place — and answers the everyday question: *who drives next?*
 
-**Live app:** https://muruganpavankumar-ui.github.io/karvault/
+**Live app:** https://karvault.online/
 
 ## What Karvault does
 
