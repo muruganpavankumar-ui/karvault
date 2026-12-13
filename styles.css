@@ -223,3 +223,7 @@ button.primary:active,button.primary:hover{background:#0f766e}
 .form-actions .primary{height:52px}
 .cancel-date-btn{height:52px;border-radius:999px;padding:0 20px;font-weight:600;flex-shrink:0}
 .small-btn{color:#0f766e;background:#eef2f1;border:none}
+
+/* All date inputs: no overflow, left aligned (iOS) */
+input[type="date"]{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;text-align:left;-webkit-appearance:none;appearance:none}
+input[type="date"]::-webkit-date-and-time-value{text-align:left}

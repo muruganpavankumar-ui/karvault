@@ -470,7 +470,7 @@ function renderTrips() {
         <label>Where to? <input name="destination" required placeholder="e.g. Tesco, airport, Galway"></label>
         <label>Distance in km (optional)
           <input name="distance_km" type="number" step="0.1" min="0" inputmode="decimal"></label>
-        <label>Date <input name="trip_date" type="date" value="${todayISO()}" required></label>
+        <label>Date <input name="trip_date" type="date" value="${todayISO()}" max="${todayISO()}" required></label>
         <button class="primary" type="submit">Save trip</button>
       </form>
     </div>
@@ -521,6 +521,8 @@ function renderTrips() {
 async function onAddTrip(e) {
   e.preventDefault();
   const f = new FormData(e.target);
+  if (f.get("trip_date") > todayISO())
+    return mainMsg("Trip date cannot be in the future.", "error");
   const driver = f.get("driver_id");
   const passengers = f.getAll("passengers").filter((id) => id !== driver);
   const { data: trip, error } = await sb.from("trips").insert({
@@ -725,7 +727,7 @@ function renderExpenses() {
         <label>Amount (€) <input name="amount" type="number" step="0.01" min="0.01"
           inputmode="decimal" required></label>
         <label>Note (optional) <input name="note" placeholder="e.g. Circle K, M50 toll"></label>
-        <label>Date <input name="expense_date" type="date" value="${todayISO()}" required></label>
+        <label>Date <input name="expense_date" type="date" value="${todayISO()}" max="${todayISO()}" required></label>
         <button class="primary" type="submit">Save expense</button>
       </form>
     </div>
