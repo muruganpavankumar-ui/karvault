@@ -551,7 +551,7 @@ function renderCar() {
           <button class="small-btn edit-date-btn" type="button" data-car="${car.id}" data-kind="${kind}">${d ? "Edit" : "Add"}</button></span></div>
         <form class="dateForm hidden" data-car="${car.id}" data-kind="${kind}">
           <label>Due date <input name="due_date" type="date" value="${d ? d.due_date : ""}" required></label>
-          <label>Reminder date (optional) <input name="reminder_date" type="date" value="${d && d.reminder_date ? d.reminder_date : ""}"></label>
+          <label>Reminder date (optional) <input name="reminder_date" type="date" value="${d && d.reminder_date ? d.reminder_date : ""}" ${d ? `max="${d.due_date}"` : ""}></label>
           <p class="muted small">We email you on the reminder date, plus a week before, a day before and on the due date.</p>
           <div class="form-actions"><button class="primary" type="submit">Save</button>
           <button class="small-btn cancel-date-btn" type="button">Cancel</button></div>
@@ -600,6 +600,11 @@ function renderCar() {
       if (wasHidden) form.classList.remove("hidden");
     };
   });
+  document.querySelectorAll(".dateForm").forEach((form) => {
+    const due = form.querySelector('[name="due_date"]');
+    const rem = form.querySelector('[name="reminder_date"]');
+    due.onchange = () => { rem.max = due.value; };
+  });
   document.querySelectorAll(".cancel-date-btn").forEach((btn) => {
     btn.onclick = () => btn.closest(".dateForm").classList.add("hidden");
   });
@@ -607,6 +612,8 @@ function renderCar() {
     form.onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(form);
+      if (f.get("reminder_date") && f.get("reminder_date") > f.get("due_date"))
+        return mainMsg("Reminder date cannot be after the due date.", "error");
       const { error } = await sb.from("car_dates").upsert({
         car_id: form.dataset.car, owner_id: me.id,
         kind: form.dataset.kind, due_date: f.get("due_date"), reminder_date: f.get("reminder_date") || null
