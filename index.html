@@ -7,7 +7,7 @@
 <title>Karvault — shared car trips, dates &amp; expenses</title>
 <link rel="icon" type="image/svg+xml" href="logo.svg?v=1797073900">
 <link rel="apple-touch-icon" href="logo.svg?v=1797073900">
-<link rel="stylesheet" href="styles.css?v=1797125638">
+<link rel="stylesheet" href="styles.css?v=1797126399">
 </head>
 <body>
 <header class="topbar">
@@ -90,14 +90,18 @@
         <label>Email <input name="email" type="email" autocomplete="email" required></label>
         <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
         <button class="primary" type="submit">Log in</button>
-        <p class="small"><button id="forgotBtn" class="linklike" type="button">Forgot password?</button></p>
+        <p class="forgot-row"><button id="forgotBtn" class="forgot-link" type="button">Forgot password?</button></p>
       </form>
 
       <form id="forgotForm" class="hidden">
-        <p class="muted small">Enter your email and we will send you a password reset link.</p>
-        <label>Email <input name="email" type="email" autocomplete="email" required></label>
+        <div class="forgot-head">
+          <div class="forgot-icon" aria-hidden="true">🔑</div>
+          <h3>Forgot your password?</h3>
+          <p class="muted small">Enter your email and we will send you a link to reset it.</p>
+        </div>
+        <label>Email <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
         <button class="primary" type="submit">Send reset link</button>
-        <p class="small"><button id="forgotBackBtn" class="linklike" type="button">Back to Log in</button></p>
+        <p class="forgot-row centre"><button id="forgotBackBtn" class="forgot-link" type="button">← Back to Log in</button></p>
       </form>
 
       <form id="resetForm" class="hidden">
@@ -149,6 +153,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="app.js?v=1797125638"></script>
+<script src="app.js?v=1797126399"></script>
 </body>
 </html>

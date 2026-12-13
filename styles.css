@@ -194,3 +194,13 @@ button.primary:active,button.primary:hover{background:#0f766e}
   .home-hero{padding:56px 48px}
   .home-hero p{font-size:18px;max-width:52ch}
 }
+
+/* Forgot password UI */
+.forgot-row{text-align:right;margin:10px 2px 0}
+.forgot-row.centre{text-align:center;margin-top:14px}
+.forgot-link{background:none;border:none;padding:4px 2px;font:inherit;font-size:14px;font-weight:600;color:#0f766e;cursor:pointer;text-decoration:none}
+.forgot-link:hover{text-decoration:underline;text-underline-offset:3px}
+.forgot-head{text-align:center;margin:6px 0 18px}
+.forgot-icon{width:56px;height:56px;margin:0 auto 12px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:26px;background:linear-gradient(135deg,#0f766e,#134e4a);box-shadow:0 8px 20px rgba(15,118,110,.28)}
+.forgot-head h3{margin:0 0 6px;font-size:20px;letter-spacing:-.02em}
+.forgot-head p{margin:0}
