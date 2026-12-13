@@ -210,3 +210,16 @@ button.primary:active,button.primary:hover{background:#0f766e}
 .dateForm{margin:10px 0 4px;padding:14px;background:#f4f6f5;border-radius:16px}
 .form-actions{display:flex;gap:10px;align-items:center}
 .form-actions .primary{flex:1}
+
+/* Alignment fixes: date rows + edit form */
+.date-item .row{align-items:flex-start}
+.date-item .row>div:first-child{flex:1;min-width:0}
+.date-item .sub{white-space:normal}
+.date-actions{flex-shrink:0;padding-top:2px}
+.dateForm{box-sizing:border-box;max-width:100%;overflow:hidden}
+.dateForm label{display:block;margin-bottom:12px}
+.dateForm input[type="date"]{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;text-align:left;-webkit-appearance:none;appearance:none}
+.dateForm input[type="date"]::-webkit-date-and-time-value{text-align:left}
+.form-actions .primary{height:52px}
+.cancel-date-btn{height:52px;border-radius:999px;padding:0 20px;font-weight:600;flex-shrink:0}
+.small-btn{color:#0f766e;background:#eef2f1;border:none}
