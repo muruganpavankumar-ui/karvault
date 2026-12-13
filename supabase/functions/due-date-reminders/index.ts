@@ -1,7 +1,7 @@
 // Sends due-date reminder emails 7 days before, 1 day before, and on the due date.
 // Triggered daily by pg_cron (see migration). Needs secrets:
 //   RESEND_API_KEY  - from resend.com (free tier)
-//   REMINDER_FROM   - sender, e.g. "Karvault <onboarding@resend.dev>"
+//   REMINDER_FROM   - sender, e.g. "Karvault <reminders@karvault.online>"
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const LABELS: Record<string, string> = {
@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          from: Deno.env.get("REMINDER_FROM") ?? "Karvault <onboarding@resend.dev>",
+          from: Deno.env.get("REMINDER_FROM") ?? "Karvault <reminders@karvault.online>",
           to: [email], subject, html,
         }),
       });
