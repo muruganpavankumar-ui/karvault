@@ -295,27 +295,52 @@ input[type="file"]{padding:12px 14px;background:#fdf6e3}
   .money-card .grid{grid-template-columns:1fr 1fr}
 }
 @media (min-width:900px){
-  .topbar{padding:16px 40px}
+  /* Top bar content aligns with the centred .wrap column edges */
+  .topbar{padding:14px max(32px,calc((100% - 1120px)/2 + 32px))}
   .brand strong{font-size:23px}
   .logo-img{width:50px;height:50px;border-radius:14px}
-  .wrap{max-width:1120px;padding:36px 32px 140px}
+  .wrap{max-width:1120px;padding:36px 32px 124px}
   .card{padding:28px;margin-bottom:20px}
   .hero{padding:48px 44px}
   .hero h1{font-size:46px}
   .hero p{font-size:17.5px;max-width:46ch}
-  .home-hero{padding:60px 52px}
-  .feature-grid{grid-template-columns:repeat(3,1fr);gap:18px}
+  .home-hero{padding:56px 52px}
+  .home-logo{width:96px;height:96px}
+  /* Landing: hero + features full width, How/Who side by side */
+  #homeScreen{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+  #homeScreen>.hero,#homeScreen>.feature-grid{grid-column:1/-1}
+  #homeScreen>.card{margin:0}
+  .feature-grid{grid-template-columns:repeat(3,1fr);gap:18px;margin:0}
+  .feature{height:100%}
+  .cta-row{max-width:560px}
+  .cta{flex:1}
+  #homeScreen .steps+button.primary{width:auto;min-width:220px;padding:14px 36px}
+  #setupScreen{max-width:780px;margin:0 auto}
+  /* Auth: hero left (sticky), form right — inputs stay column-width */
   #authScreen{display:grid;grid-template-columns:1.05fr 1fr;gap:24px;align-items:start}
   #authScreen .hero{position:sticky;top:104px;min-height:440px;
     display:flex;flex-direction:column;justify-content:center;margin:0}
   #authScreen>.card{margin:0}
   fieldset{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
   fieldset legend,fieldset p{grid-column:1/-1}
-  .hello{font-size:33px}
+  .hello{font-size:33px;margin-left:0}
   .stat b{font-size:29px}
-  .bottomnav{left:50%;right:auto;transform:translateX(-50%);bottom:24px;border-radius:999px;padding:8px}
-  .bottomnav button{flex:none;padding:10px 30px;border-radius:999px}
-  .bottomnav button span{font-size:11.5px}
+  /* App views: two-column card grid so cards/forms never stretch full width */
+  #mainScreen .view{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+  #mainScreen .view>.card{margin:0;min-width:0}
+  #view-home>.dash-hero,#view-account>.account-hero{grid-column:1/-1}
+  #view-trips>.card:last-child,#view-expenses>.card:last-child,
+  #view-car>.card:last-child{grid-column:1/-1}
+  /* Full-width documents card: form fields in two columns, button capped */
+  #view-car>.card:last-child form{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;align-items:end}
+  #view-car>.card:last-child form button.primary{grid-column:1/-1;justify-self:start;min-width:260px;width:auto;padding:14px 36px}
+  .dateForm{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+  .dateForm p,.dateForm .form-actions{grid-column:1/-1}
+  /* Desktop nav: slim centred floating pill, icon + label in a row */
+  .bottomnav{left:50%;right:auto;transform:translateX(-50%);bottom:22px;border-radius:999px;padding:6px}
+  .bottomnav button{flex:none;flex-direction:row;padding:10px 22px;border-radius:999px;gap:8px}
+  .bottomnav button svg{width:20px;height:20px}
+  .bottomnav button span{font-size:13px}
 }
 @media (hover:hover){
   .feature:hover{transform:translateY(-4px);box-shadow:var(--shadow-pop)}
@@ -323,7 +348,11 @@ input[type="file"]{padding:12px 14px;background:#fdf6e3}
   .bottomnav button:not(.active):hover{background:#fbeecd;color:var(--emerald)}
   .row:hover{background:rgba(251,238,205,.55)}
 }
-@media (min-width:1400px){.wrap{max-width:1240px}}
+@media (min-width:1400px){
+  .wrap{max-width:1180px}
+  .topbar{padding-inline:max(32px,calc((100% - 1180px)/2 + 32px))}
+  .hero h1{font-size:50px}
+}
 .row>div:first-child{min-width:0}
 .next-driver{flex:none;display:inline-flex;align-items:center}
 
