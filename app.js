@@ -25,6 +25,8 @@ let profile = null;
 let data = { cars: [], dates: [], documents: [], expenses: [], groups: [],
              members: [], profiles: {}, trips: [], passengers: [] };
 let currentView = "home";
+let pendingConfirmEmail = ""; // email awaiting confirmation (resend target)
+let justConfirmed = false;    // landed here from a confirmation link
 const VIEWS = ["home", "trips", "car", "expenses", "groups", "account"];
 
 function setMsg(el, text, kind) {
@@ -45,6 +47,7 @@ function wireAuthActions(el, email) {
   el.querySelectorAll("button[data-act]").forEach((b) => {
     b.onclick = () => {
       if (b.dataset.act === "forgot") { showForgotForm(); return; }
+      if (b.dataset.act === "resend") { resendConfirmation(email); return; }
       const target = b.dataset.act === "register" ? "registerForm" : "loginForm";
       switchAuthTab(b.dataset.act !== "register");
       if (email) {
@@ -100,6 +103,8 @@ async function boot() {
   $("forgotForm").onsubmit = onForgotPassword;
   $("forgotBackBtn").onclick = () => switchAuthTab(true);
   $("resetForm").onsubmit = onResetPassword;
+  $("resendConfirmBtn").onclick = () => resendConfirmation(pendingConfirmEmail);
+  $("confirmBackBtn").onclick = () => switchAuthTab(true);
   watchEmail("registerForm", "registerEmailHint", false);
   $("accountBtn").onclick = () => showView("account");
   $("logoutBtn").onclick = async () => {
@@ -110,15 +115,41 @@ async function boot() {
     b.onclick = () => showView(b.dataset.view);
   });
 
-  const recovering = /type=recovery/.test(location.hash);
+  const hashParams = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const linkType = hashParams.get("type") || "";
+  const recovering = linkType === "recovery";
+  const confirming = linkType === "signup" || linkType === "email" ||
+    linkType === "email_change";
+  const linkError = hashParams.get("error_description") || hashParams.get("error");
   const { data: { session } } = await sb.auth.getSession();
-  if (recovering && session) showResetForm();
-  else if (session) await enterApp(session.user);
-  else showLanding();
+  if (linkError) {
+    // Expired / already-used confirmation (or reset) link.
+    history.replaceState(null, "", location.pathname + location.search);
+    showLanding();
+    const saved = localStorage.getItem("karvaultPendingConfirmEmail") || "";
+    setAuthMsg("That link has expired or was already used. " +
+      (saved
+        ? actBtn("resend", "Resend confirmation email") + " to " + esc(saved) +
+          ", or " + actBtn("login", "Log in") + " if you already confirmed."
+        : actBtn("login", "Log in") + " if you already confirmed, or " +
+          actBtn("register", "Register") + " again."),
+      "error", saved);
+  } else if (recovering && session) showResetForm();
+  else if (session) {
+    justConfirmed = confirming;
+    if (confirming) history.replaceState(null, "", location.pathname + location.search);
+    await enterApp(session.user);
+  } else if (confirming) {
+    // Confirmed, but no session came back with the link — log in normally.
+    history.replaceState(null, "", location.pathname + location.search);
+    showLanding();
+    switchAuthTab(true);
+    setMsg($("authMsg"), "Email confirmed — now log in. Your car will be registered then.", "ok");
+  } else showLanding();
 
   sb.auth.onAuthStateChange(async (event, session) => {
     if (event === "PASSWORD_RECOVERY") { showResetForm(); return; }
-    if (session && !me && !recovering) await enterApp(session.user);
+    if (session && !me && !recovering && !linkError) await enterApp(session.user);
   });
 }
 
@@ -159,6 +190,7 @@ function showResetForm() {
   $("authScreen").classList.remove("hidden");
   $("loginForm").classList.add("hidden");
   $("registerForm").classList.add("hidden");
+  $("confirmScreen").classList.add("hidden");
   $("resetForm").classList.remove("hidden");
   setMsg($("authMsg"), "Choose a new password to finish resetting.", "ok");
 }
@@ -167,6 +199,7 @@ function showForgotForm() {
   $("loginForm").classList.add("hidden");
   $("registerForm").classList.add("hidden");
   $("resetForm").classList.add("hidden");
+  $("confirmScreen").classList.add("hidden");
   $("forgotForm").classList.remove("hidden");
   document.querySelector('#forgotForm input[name="email"]').value = "";
   setMsg($("authMsg"), "");
@@ -203,7 +236,42 @@ function switchAuthTab(login) {
   $("registerForm").classList.toggle("hidden", login);
   $("forgotForm").classList.add("hidden");
   $("resetForm").classList.add("hidden");
+  $("confirmScreen").classList.add("hidden");
   setMsg($("authMsg"), "");
+}
+
+/* "Check your email" screen shown after registering when Supabase
+   email confirmation is on (sign-up returns no session). */
+function showConfirmScreen(email) {
+  hideSplash();
+  $("homeScreen").classList.add("hidden");
+  $("mainScreen").classList.add("hidden");
+  $("authScreen").classList.remove("hidden");
+  $("loginForm").classList.add("hidden");
+  $("registerForm").classList.add("hidden");
+  $("forgotForm").classList.add("hidden");
+  $("resetForm").classList.add("hidden");
+  pendingConfirmEmail = email || "";
+  $("confirmEmailAddr").textContent = pendingConfirmEmail;
+  $("confirmScreen").classList.remove("hidden");
+  setMsg($("authMsg"), "");
+  $("authScreen").scrollIntoView({ behavior: "smooth" });
+}
+
+async function resendConfirmation(email) {
+  const target = (email || pendingConfirmEmail ||
+    localStorage.getItem("karvaultPendingConfirmEmail") || "").trim();
+  if (!target) return setMsg($("authMsg"),
+    "Enter your email on the Register tab first, then resend.", "error");
+  const { error } = await sb.auth.resend({
+    type: "signup", email: target,
+    options: { emailRedirectTo: "https://karvault.online/" } });
+  if (error) return setMsg($("authMsg"),
+    /rate|too many|seconds/i.test(error.message)
+      ? "Please wait a minute before resending — email sending is rate-limited."
+      : error.message, "error");
+  showConfirmScreen(target);
+  setMsg($("authMsg"), "Confirmation email resent to " + target + ".", "ok");
 }
 
 async function onLogin(e) {
@@ -211,8 +279,19 @@ async function onLogin(e) {
   const f = new FormData(e.target);
   const { data, error } = await sb.auth.signInWithPassword({
     email: f.get("email").trim(), password: f.get("password") });
-  if (error) return setAuthMsg("Invalid email/password credentials. New here? " + actBtn("register", "Register") + ".",
-    "error", f.get("email").trim());
+  if (error) {
+    const email = f.get("email").trim();
+    if (error.code === "email_not_confirmed" ||
+        /email not confirmed|not confirmed/i.test(error.message)) {
+      pendingConfirmEmail = email;
+      localStorage.setItem("karvaultPendingConfirmEmail", email);
+      return setAuthMsg("Your email is not confirmed yet. Tap the link in the " +
+        "confirmation email we sent to " + esc(email) + ", or " +
+        actBtn("resend", "Resend confirmation email") + ".", "error", email);
+    }
+    return setAuthMsg("Invalid email/password credentials. New here? " + actBtn("register", "Register") + ".",
+      "error", email);
+  }
   await enterApp(data.user);
 }
 
@@ -230,20 +309,29 @@ async function onRegister(e) {
   // Kept locally so the car is still registered if email confirmation
   // means the first real session only starts at first login.
   localStorage.setItem("carCrewPending", JSON.stringify(pending));
+  const email = f.get("email").trim();
+  localStorage.setItem("karvaultPendingConfirmEmail", email);
 
   const { data, error } = await sb.auth.signUp({
-    email: f.get("email").trim(), password: f.get("password"),
-    options: { data: { name: pending.name },
+    email, password: f.get("password"),
+    // pending_car rides in user metadata so the mandatory car is still
+    // registered even if the confirmation link is opened on another
+    // device/browser where localStorage has nothing.
+    options: { data: { name: pending.name, pending_car: pending.car },
       emailRedirectTo: "https://karvault.online/" } });
   if (error) return /already registered|already exists/i.test(error.message)
     ? setAuthMsg("That email already has an account — " + actBtn("login", "Log in") +
         " instead, or " + actBtn("forgot", "Forgot password?"), "error", f.get("email").trim())
     : setMsg($("authMsg"), error.message, "error");
-  // Email confirmation is off, so sign-up returns a session and the
-  // user goes straight into the app with their car registered.
-  if (data.session) await enterApp(data.user);
-  else setAuthMsg("Account created. Now " + actBtn("login", "Log in") +
-    " — your car will be registered then.", "ok", f.get("email").trim());
+  if (data.session) {
+    // Email confirmation off in Supabase: straight into the app.
+    await enterApp(data.user);
+  } else {
+    // Email confirmation on: no session until the emailed link is tapped.
+    // (Also covers the already-registered-but-unconfirmed case, where
+    // Supabase returns a user with no identities to avoid enumeration.)
+    showConfirmScreen(email);
+  }
 }
 
 /* Make sure profile + at least one car exist for this account. */
@@ -251,7 +339,10 @@ async function ensureProfileAndCar() {
   const { data: existing } = await sb.from("profiles")
     .select("*").eq("id", me.id).maybeSingle();
   profile = existing;
-  const pending = JSON.parse(localStorage.getItem("carCrewPending") || "null");
+  const pending = JSON.parse(localStorage.getItem("carCrewPending") || "null") ||
+    (me.user_metadata && me.user_metadata.pending_car
+      ? { name: me.user_metadata.name, car: me.user_metadata.pending_car }
+      : null);
   if (!profile) {
     const name = (pending && pending.name) ||
       (me.user_metadata && me.user_metadata.name) || me.email.split("@")[0];
@@ -274,6 +365,10 @@ async function ensureProfileAndCar() {
     if (error) throw error;
   }
   if (pending) localStorage.removeItem("carCrewPending");
+  localStorage.removeItem("karvaultPendingConfirmEmail");
+  // Clear the metadata copy so a deleted car is never resurrected later.
+  if (me.user_metadata && me.user_metadata.pending_car)
+    sb.auth.updateUser({ data: { pending_car: null } }).catch(() => {});
 }
 
 async function enterApp(user) {
@@ -295,6 +390,10 @@ async function enterApp(user) {
     await joinGroup(joinCode);
   }
   renderAll();
+  if (justConfirmed) {
+    justConfirmed = false;
+    mainMsg("Email confirmed — welcome to KarVault. Your car is registered.", "ok");
+  }
   let savedView = null;
   try { savedView = localStorage.getItem("karvaultLastView"); } catch (e) {}
   const validViews = VIEWS;

@@ -2,3 +2,14 @@ project_id = "karvault"
 
 [functions.due-date-reminders]
 verify_jwt = false
+
+[auth]
+site_url = "https://karvault.online/"
+additional_redirect_urls = ["https://karvault.online/**"]
+
+[auth.email]
+# Sign-up requires email confirmation (Pavan, 2026-12-17). NOTE: this file
+# alone does not flip the hosted project — enable "Confirm email" in the
+# Supabase Dashboard (Authentication > Sign In / Providers > Email), or run
+# `supabase config push` with a Management API access token.
+enable_confirmations = true

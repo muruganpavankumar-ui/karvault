@@ -7,7 +7,7 @@
 ## What Karvault does
 
 ### Your account
-- Register with your name, email and password — registering at least one car at sign-up is mandatory.
+- Register with your name, email and password, confirm your email from the link sent to you, then log in — registering at least one car at sign-up is mandatory (your car details are saved while you confirm).
 - The app checks your email as you type, so you know straight away whether an account already exists.
 - Forgot password flow by email if you ever get locked out.
 
