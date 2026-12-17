@@ -558,8 +558,9 @@ async function loadAll() {
   data.cars.forEach((c) => { data.linkedCars[c.id] = c; });
   // Cars named on expenses (group cars paid for by others) so history
   // can show make/model/reg. RLS only returns own or group-linked cars.
-  const expCarIds = [...new Set(data.expenses.map((x) => x.car_id)
-    .filter((id) => id && !data.linkedCars[id]))];
+  const expCarIds = [...new Set(
+    [...data.expenses, ...data.trips].map((x) => x.car_id)
+      .filter((id) => id && !data.linkedCars[id]))];
   if (expCarIds.length) {
     const ec = await sb.from("cars").select("*").in("id", expCarIds);
     if (!ec.error) (ec.data || []).forEach((c) => { data.linkedCars[c.id] = c; });
@@ -569,6 +570,7 @@ async function loadAll() {
   data.members.forEach((m) => ids.add(m.user_id));
   data.trips.forEach((t) => ids.add(t.driver_id));
   data.expenses.forEach((x) => ids.add(x.paid_by));
+  data.passengers.forEach((p) => ids.add(p.user_id));
   const { data: profs } = await sb.from("profiles")
     .select("id,name").in("id", [...ids]);
   data.profiles = {};
@@ -605,7 +607,11 @@ function whoDrivesNext(gid, goingIds) {
   return scored[0];
 }
 
+/* Only current members' cars are in the rotation. Leaving unlinks a
+   member's car in the database; this filter also hides any stale link
+   left by an older departure. */
 const groupCars = (gid) => data.groupCars.filter((r) => r.group_id === gid)
+  .filter((r) => memberOf(gid, r.owner_id))
   .map((r) => ({ ...r, car: data.linkedCars[r.car_id] }))
   .filter((r) => r.car);
 const carLabel = (car) => car ? (car.make + " " + car.model).trim() : "";
@@ -1549,9 +1555,9 @@ function renderGroups() {
           data-toggle-driver="${g.id}" data-driver="${m.is_driver === false ? "true" : "false"}">${m.is_driver === false ? "I can drive" : "Make passenger"}</button>` : ""}
       </div>`).join("")}
       <p style="margin-top:14px">
+        <button class="danger" data-leave-group="${g.id}" data-owner="${isOwner}" type="button">Leave group</button>
         ${isOwner
-          ? `<button class="danger" data-del-group="${g.id}" type="button">Delete group</button>`
-          : `<button class="danger" data-leave-group="${g.id}" type="button">Leave group</button>`}
+          ? `<button class="danger" data-del-group="${g.id}" type="button">Delete group</button>` : ""}
       </p>
     </div>`;
   }).join("");
@@ -1661,11 +1667,25 @@ function renderGroups() {
   });
   document.querySelectorAll("[data-leave-group]").forEach((b) => {
     b.onclick = async () => {
-      if (!confirm("Leave this group?")) return;
-      const { error } = await sb.from("group_members").delete()
-        .eq("group_id", b.dataset.leaveGroup).eq("user_id", me.id);
+      const gid = b.dataset.leaveGroup;
+      const others = groupMembers(gid).filter((m) => m.user_id !== me.id);
+      const warn = b.dataset.owner === "true"
+        ? (others.length
+            ? "Leave this group? Ownership passes to " + nameOf(others[0].user_id) +
+              ", and your car is removed from the group rotation. Past trips and expenses stay."
+            : "Leave this group? You are the only member, so the group will be deleted.")
+        : "Leave this group? Your car is removed from the group rotation. Past trips and expenses stay.";
+      if (!confirm(warn)) return;
+      let { error } = await sb.rpc("leave_group", { gid });
+      if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
+        // Migration not deployed yet: unlink my cars, then leave.
+        await sb.from("group_cars").delete()
+          .eq("group_id", gid).eq("owner_id", me.id);
+        ({ error } = await sb.from("group_members").delete()
+          .eq("group_id", gid).eq("user_id", me.id));
+      }
       if (error) return mainMsg(error.message, "error");
-      await refresh("You left the group.");
+      await refresh("You left the group. Your car was removed from its rotation.");
     };
   });
 }
