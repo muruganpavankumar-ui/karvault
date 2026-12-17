@@ -1,17 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#0f766e"/><stop offset="1" stop-color="#083f3a"/>
-  </linearGradient></defs>
-  <rect width="512" height="512" rx="116" fill="url(#g)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="KarVault logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e7a6d"/>
+      <stop offset=".55" stop-color="#08463f"/>
+      <stop offset="1" stop-color="#04211e"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".28" cy=".18" r=".85">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".28"/>
+      <stop offset=".55" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd97a"/>
+      <stop offset=".55" stop-color="#f2b544"/>
+      <stop offset="1" stop-color="#d98a16"/>
+    </linearGradient>
+    <linearGradient id="car" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d7e8e2"/>
+    </linearGradient>
+  </defs>
+
+  <!-- app-icon tile -->
+  <rect width="512" height="512" rx="118" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="118" fill="url(#glow)"/>
+  <rect x="10" y="10" width="492" height="492" rx="110" fill="none" stroke="#ffffff" stroke-opacity=".14" stroke-width="3"/>
+
   <!-- vault ring -->
-  <circle cx="256" cy="256" r="168" fill="none" stroke="#f5b942" stroke-width="22"/>
-  <circle cx="256" cy="256" r="132" fill="#ffffff" opacity="0.08"/>
-  <!-- car -->
-  <path d="M132 292 l26-72 a28 28 0 0 1 26-18 h144 a28 28 0 0 1 26 18 l26 72 a24 24 0 0 1 22 24 v44 a18 18 0 0 1-18 18 h-22 a18 18 0 0 1-18-18 v-10 H168 v10 a18 18 0 0 1-18 18 h-22 a18 18 0 0 1-18-18 v-44 a24 24 0 0 1 22-24 Z" fill="#ffffff"/>
-  <path d="M176 286 l18-52 h124 l18 52 Z" fill="#0b5a54"/>
-  <circle cx="170" cy="330" r="15" fill="#f5b942"/>
-  <circle cx="342" cy="330" r="15" fill="#f5b942"/>
-  <!-- keyhole -->
-  <circle cx="256" cy="118" r="17" fill="#f5b942"/>
-  <path d="M247 128 h18 l6 34 h-30 Z" fill="#f5b942"/>
+  <circle cx="256" cy="262" r="158" fill="none" stroke="url(#gold)" stroke-width="25"/>
+  <!-- keyhole set into the top of the ring -->
+  <circle cx="256" cy="104" r="20" fill="url(#gold)" stroke="#04211e" stroke-width="7"/>
+  <path d="M247 116 h18 l5 30 a7 7 0 0 1-7 8 h-14 a7 7 0 0 1-7-8 Z" fill="url(#gold)" stroke="#04211e" stroke-width="6" stroke-linejoin="round"/>
+
+  <!-- car, front view -->
+  <path d="M150 300 l22-74 a30 30 0 0 1 29-21 h110 a30 30 0 0 1 29 21 l22 74
+           a26 26 0 0 1 20 26 v34 a20 20 0 0 1-20 20 h-18 a20 20 0 0 1-20-20 v-8
+           H188 v8 a20 20 0 0 1-20 20 h-18 a20 20 0 0 1-20-20 v-34 a26 26 0 0 1 20-26 Z"
+        fill="url(#car)"/>
+  <!-- windshield -->
+  <path d="M184 292 l17-58 a14 14 0 0 1 13-10 h84 a14 14 0 0 1 13 10 l17 58 Z" fill="#06302b"/>
+  <path d="M214 292 l14-58 h18 l-12 58 Z" fill="#ffffff" opacity=".16"/>
+  <!-- headlights -->
+  <path d="M150 322 q26-12 46-4 l-4 18 q-24 4-42-2 Z" fill="url(#gold)"/>
+  <path d="M362 322 q-26-12-46-4 l4 18 q24 4 42-2 Z" fill="url(#gold)"/>
+  <!-- grille -->
+  <rect x="222" y="330" width="68" height="14" rx="7" fill="#06302b" opacity=".82"/>
 </svg>

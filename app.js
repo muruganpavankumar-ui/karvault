@@ -354,6 +354,9 @@ function dueBadge(dueDate) {
 const fmtDate = (d) => new Date(d + "T00:00:00")
   .toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
+const avatar = (name) =>
+  `<span class="avatar" aria-hidden="true">${esc(String(name || "?").trim().charAt(0).toUpperCase() || "?")}</span>`;
+
 /* -------------------------------------------------------------- rendering */
 function showView(view) {
   currentView = view;
@@ -366,6 +369,10 @@ function showView(view) {
   });
   document.querySelectorAll("#bottomNav button").forEach((b) =>
     b.classList.toggle("active", b.dataset.view === view));
+  const activeEl = $("view-" + view);
+  activeEl.classList.remove("view-enter");
+  void activeEl.offsetWidth;
+  activeEl.classList.add("view-enter");
   window.scrollTo(0, 0);
   // Force a repaint so iOS Safari cannot leave the previous tab's
   // cards ghosted over the new tab.
@@ -396,11 +403,11 @@ function renderHome() {
     const next = whoDrivesNext(g.id, ids);
     return `<div class="row"><div><strong>${esc(g.name)}</strong>
       <div class="sub">Next to drive (whole group)</div></div>
-      <span class="next-driver">${esc(nameOf(next.id))}</span></div>`;
+      <span class="next-driver">${avatar(nameOf(next.id))}${esc(nameOf(next.id))}</span></div>`;
   }).join("");
 
   $("view-home").innerHTML = `
-    <div class="card"><h2>Your driving</h2>
+    <div class="card dash-hero"><span class="eyebrow">Your dashboard</span><h2>Your driving</h2>
       <div class="grid">
         <div class="stat"><b>${s.driven}</b><span>trips driven</span></div>
         <div class="stat"><b>${s.passenger}</b><span>trips as passenger</span></div>
@@ -409,7 +416,7 @@ function renderHome() {
       </div>
     </div>
     <div class="card"><h2>Who drives next</h2>
-      ${nextBlocks || `<p class="muted">No groups yet. Create one in the Groups tab and share the invite link with the people you drive with.</p>`}
+      ${nextBlocks || `<p class="empty">No groups yet. Create one in the Groups tab and share the invite link with the people you drive with.</p>`}
     </div>
     <div class="card"><h2>Car dates coming up</h2>
       ${upcoming.length ? upcoming.map((d) => {
@@ -417,7 +424,7 @@ function renderHome() {
         return `<div class="row"><div><strong>${DATE_KINDS[d.kind]}</strong>
           <div class="sub">${car ? esc(car.make + " " + car.model) : ""} · ${fmtDate(d.due_date)}</div></div>
           ${dueBadge(d.due_date)}</div>`;
-      }).join("") : `<p class="muted">No dates saved yet — add your NCT, tax, insurance and service dates in the My car tab.</p>`}
+      }).join("") : `<p class="empty">No dates saved yet — add your NCT, tax, insurance and service dates in the My car tab.</p>`}
     </div>`;
 }
 
@@ -466,7 +473,7 @@ function renderTrips() {
       <div class="checks" id="nextGoing">${memberChecks(firstGroup.id, "going", true)}</div>
       <button class="primary" id="nextBtn" type="button">Tell me who drives</button>
       <p id="nextResult"></p>` :
-      `<p class="muted">Join or create a group first (Groups tab).</p>`}
+      `<p class="empty">Join or create a group first (Groups tab).</p>`}
     </div>
 
     <div class="card"><h2>Log a trip</h2>
@@ -485,7 +492,7 @@ function renderTrips() {
 
     ${usage ? `<div class="card"><h2>Usage by person</h2>${usage}</div>` : ""}
     <div class="card"><h2>Recent trips</h2>
-      ${tripRows || `<p class="muted">No trips logged yet.</p>`}</div>`;
+      ${tripRows || `<p class="empty">No trips logged yet.</p>`}</div>`;
 
   const refreshTripPeople = () => {
     const gid = document.querySelector("#tripForm [name=group_id]").value;
@@ -568,9 +575,10 @@ function renderCar() {
         </form>
       </div>`;
     }).join("");
-    return `<div class="card">
+    return `<div class="card car-card">
+      <span class="eyebrow">My car</span>
       <h2>${esc(car.make)} ${esc(car.model)} ${car.year ? "(" + car.year + ")" : ""}</h2>
-      <p class="muted">${esc(car.reg)}</p>${dates}
+      <span class="reg-plate">${esc(car.reg)}</span>${dates}
     </div>`;
   }).join("");
 
@@ -582,7 +590,7 @@ function renderCar() {
     </div>`).join("");
 
   $("view-car").innerHTML = `
-    ${carBlocks || `<div class="card"><p class="muted">No car on your account yet — add one below.</p></div>`}
+    ${carBlocks || `<div class="card"><p class="empty">No car on your account yet — add one below.</p></div>`}
     <div class="card"><h2>Add another car</h2>
       <form id="carForm">
         <label>Make <input name="make" required></label>
@@ -594,7 +602,7 @@ function renderCar() {
     </div>
     <div class="card"><h2>My documents</h2>
       <p class="muted small">Insurance cert, NCT record, service receipts — private to your account.</p>
-      ${docRows || `<p class="muted">No documents yet.</p>`}
+      ${docRows || `<p class="empty">No documents yet.</p>`}
       <form id="docForm">
         <label>Document name <input name="name" required placeholder="e.g. Insurance certificate 2026"></label>
         <label>File (photo or PDF) <input name="file" type="file" accept="image/*,.pdf" required></label>
@@ -719,7 +727,7 @@ function renderExpenses() {
   }).join("");
 
   $("view-expenses").innerHTML = `
-    <div class="card"><h2>This month</h2>
+    <div class="card money-card"><span class="eyebrow">Expenses</span><h2>This month</h2>
       <div class="grid">
         <div class="stat"><b>${eur(monthTotal)}</b><span>all expenses you can see</span></div>
         <div class="stat"><b>${eur(myShare)}</b><span>your share</span></div>
@@ -745,7 +753,7 @@ function renderExpenses() {
       </form>
     </div>
     <div class="card"><h2>Recent expenses</h2>
-      ${rows || `<p class="muted">No expenses yet.</p>`}</div>`;
+      ${rows || `<p class="empty">No expenses yet.</p>`}</div>`;
 
   const refreshPayers = () => {
     const gid = $("expGroup").value;
@@ -790,16 +798,17 @@ function renderGroups() {
   const blocks = data.groups.map((g) => {
     const members = groupMembers(g.id);
     const isOwner = g.owner_id === me.id;
-    return `<div class="card">
+    return `<div class="card group-card">
+      <span class="eyebrow">Group</span>
       <h2>${esc(g.name)}</h2>
       <p class="muted small">Invite link — send this to the people you drive with.
         They create their own account (with their car), then they’re in.</p>
       <p class="invite">${esc(inviteLink(g.invite_code))}</p>
-      <p>Join code: <strong>${esc(g.invite_code)}</strong></p>
+      <p>Join code: <strong class="join-code">${esc(g.invite_code)}</strong></p>
       <button class="small-btn" data-copy="${esc(inviteLink(g.invite_code))}" type="button">Copy invite link</button>
       ${navigator.share ? `<button class="small-btn" data-share="${esc(inviteLink(g.invite_code))}" data-gname="${esc(g.name)}" type="button">Share…</button>` : ""}
       <h3>Members (${members.length})</h3>
-      ${members.map((m) => `<div class="row"><span>${esc(nameOf(m.user_id))}${m.user_id === me.id ? " (you)" : ""}</span>
+      ${members.map((m) => `<div class="row"><span>${avatar(nameOf(m.user_id))}${esc(nameOf(m.user_id))}${m.user_id === me.id ? " (you)" : ""}</span>
         <span class="badge">${m.role}</span></div>`).join("")}
       <p style="margin-top:14px">
         ${isOwner
