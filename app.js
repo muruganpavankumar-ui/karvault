@@ -32,9 +32,31 @@ let justConfirmed = false;    // landed here from a confirmation link
 let expenseCarFilter = null;  // null = all, "" = general, else car id
 const VIEWS = ["home", "trips", "car", "expenses", "groups", "account"];
 
+/* Status messages are toasts, not permanent banners: every message
+   auto-dismisses after 4 seconds and clears on any tab switch, so a
+   "Document deleted." can never follow you to another view. */
+const MSG_TIMEOUT_MS = 4000;
+function clearMsg(el) {
+  if (!el) return;
+  if (el._msgTimer) { clearTimeout(el._msgTimer); el._msgTimer = null; }
+  el.textContent = "";
+  el.innerHTML = "";
+  el.className = "msg";
+}
+function clearAllMsgs() {
+  ["mainMsg", "nameMsg", "emailMsg", "passwordMsg", "authMsg"]
+    .forEach((id) => clearMsg($(id)));
+}
+function armMsgTimer(el) {
+  if (el._msgTimer) clearTimeout(el._msgTimer);
+  el._msgTimer = setTimeout(() => clearMsg(el), MSG_TIMEOUT_MS);
+}
 function setMsg(el, text, kind) {
+  if (!el) return;
+  if (el._msgTimer) { clearTimeout(el._msgTimer); el._msgTimer = null; }
   el.textContent = text || "";
   el.className = "msg" + (kind ? " " + kind : "");
+  if (text) armMsgTimer(el);
 }
 const mainMsg = (t, k) => setMsg($("mainMsg"), t, k);
 
@@ -42,9 +64,13 @@ const mainMsg = (t, k) => setMsg($("mainMsg"), t, k);
    Used for hint AND submit-error messages so neither is plain text. */
 function setAuthMsg(html, kind, email) {
   const el = $("authMsg");
+  if (el._msgTimer) { clearTimeout(el._msgTimer); el._msgTimer = null; }
   el.innerHTML = html || "";
   el.className = "msg" + (kind ? " " + kind : "");
   wireAuthActions(el, email);
+  // Messages with Log in / Register / Resend actions stay until tapped
+  // or replaced; plain status messages dismiss like every other toast.
+  if (html && !html.includes("data-act")) armMsgTimer(el);
 }
 function wireAuthActions(el, email) {
   el.querySelectorAll("button[data-act]").forEach((b) => {
@@ -398,7 +424,6 @@ async function enterApp(user) {
     showLanding();
     return setMsg($("authMsg"), "Could not load your account: " + err.message, "error");
   }
-  $("hello").textContent = "Hi " + profile.name + " 👋";
 
   // Invite link: ?join=CODE — join straight away now that we're logged in.
   const joinCode = new URLSearchParams(location.search).get("join");
@@ -407,17 +432,17 @@ async function enterApp(user) {
     await joinGroup(joinCode);
   }
   renderAll();
-  if (justConfirmed) {
-    justConfirmed = false;
-    mainMsg("Email confirmed — welcome to KarVault." +
-      (carAdded ? " Your car has been added." : ""), "ok");
-  }
   let savedView = null;
   try { savedView = localStorage.getItem("karvaultLastView"); } catch (e) {}
   const validViews = VIEWS;
   showView(joinCode ? "groups"
     : validViews.includes(savedView) ? savedView
     : data.groups.length ? "home" : "groups");
+  if (justConfirmed) {
+    justConfirmed = false;
+    mainMsg("Email confirmed — welcome to KarVault." +
+      (carAdded ? " Your car has been added." : ""), "ok");
+  }
   // Single clean reveal: splash -> app, no overlapping panels.
   hideSplash();
   $("authScreen").classList.add("hidden");
@@ -593,6 +618,7 @@ const avatar = (name) =>
 
 /* -------------------------------------------------------------- rendering */
 function showView(view) {
+  clearAllMsgs();
   currentView = view;
   try { localStorage.setItem("karvaultLastView", view); } catch (e) {}
   VIEWS.forEach((v) => {
@@ -1246,8 +1272,7 @@ function renderGroups() {
       const { error } = await sb.from("group_cars").insert({
         group_id: form.dataset.group, car_id: carId, owner_id: me.id });
       if (error) return mainMsg(error.message, "error");
-      await refresh("Your car is in the rotation. 🚗");
-      showView("groups");
+      await refresh("Your car is in the rotation. 🚗", "groups");
     };
   });
   document.querySelectorAll("[data-unlink-car]").forEach((b) => {
@@ -1256,8 +1281,7 @@ function renderGroups() {
       const { error } = await sb.from("group_cars").delete()
         .eq("group_id", b.dataset.group).eq("car_id", b.dataset.unlinkCar);
       if (error) return mainMsg(error.message, "error");
-      await refresh("Car removed from the group.");
-      showView("groups");
+      await refresh("Car removed from the group.", "groups");
     };
   });
   document.querySelectorAll("[data-leave-group]").forEach((b) => {
@@ -1286,8 +1310,8 @@ async function onCreateGroup(e) {
   const name = (f.get("name") || "").trim();
   const carId = f.get("car_id") || "";
   if (!data.cars.length) {
-    mainMsg("Add at least one car to your account before creating a group. You can still join a group without a car.", "error");
     showView("car");
+    mainMsg("Add at least one car to your account before creating a group. You can still join a group without a car.", "error");
     return;
   }
   if (!data.cars.some((c) => c.id === carId))
@@ -1312,8 +1336,7 @@ async function onCreateGroup(e) {
       return mainMsg("Group not created — your car could not be connected: " +
         cErr.message, "error");
     }
-    await refresh("Group created and your car is connected — share the invite link below. 🎉");
-    showView("groups");
+    await refresh("Group created and your car is connected — share the invite link below. 🎉", "groups");
     return;
   }
   mainMsg("Could not create the group, please try again.", "error");
@@ -1322,10 +1345,9 @@ async function onCreateGroup(e) {
 async function joinGroup(code) {
   const { data: group, error } = await sb.rpc("join_group_by_code",
     { code: String(code || "").trim() });
-  if (error) { mainMsg(error.message, "error"); showView("groups"); return; }
+  if (error) { showView("groups"); mainMsg(error.message, "error"); return; }
   await refresh("You joined “" + group.name + "”. Its shared trips and " +
-    "expenses now connect to your account.");
-  showView("groups");
+    "expenses now connect to your account.", "groups");
 }
 
 
@@ -1393,7 +1415,6 @@ function renderAccount() {
     if (error) return setMsg($("nameMsg"), error.message, "error");
     profile = updated;
     data.profiles[me.id] = profile.name;
-    $("hello").textContent = "Hi " + profile.name + " 👋";
     $("accountAvatar").textContent =
       String(profile.name).trim().charAt(0).toUpperCase() || "?";
     renderAll(); showView("account");
@@ -1452,10 +1473,10 @@ function renderAccount() {
   };
 }
 
-async function refresh(message) {
+async function refresh(message, view) {
   await loadAll();
   renderAll();
-  showView(currentView);
+  showView(view || currentView);
   if (message) mainMsg(message, "ok");
 }
 
