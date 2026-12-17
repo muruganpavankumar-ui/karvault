@@ -1429,13 +1429,16 @@ function groupCarsBlock(g) {
   const rows = linked.map((r) => {
     const u = carUsage(g.id, r.car_id);
     const mine = r.owner_id === me.id;
-    return `<div class="row"><div>
-      <strong>${avatar(nameOf(r.owner_id))}${esc(ownerCarLabel(r))}</strong>
-      ${nextCar && nextCar.car_id === r.car_id
-        ? `<span class="badge next-car-badge">Next car</span>` : ""}
-      <div class="sub">${r.car.reg ? esc(r.car.reg) + " · " : ""}used ${u.count} time${u.count === 1 ? "" : "s"}${u.last
-        ? " · last " + fmtDate(u.last) : " · never used yet"}</div></div>
-      ${mine ? `<button class="small-btn danger" type="button"
+    return `<div class="group-row">
+      ${avatar(nameOf(r.owner_id))}
+      <div class="group-row-main">
+        <div class="group-row-title"><strong>${esc(ownerCarLabel(r))}</strong>
+        ${nextCar && nextCar.car_id === r.car_id
+          ? `<span class="badge next-car-badge">Next car</span>` : ""}</div>
+        <div class="sub">${r.car.reg ? esc(r.car.reg) + " · " : ""}${u.count} use${u.count === 1 ? "" : "s"}${u.last
+          ? " · last " + fmtDate(u.last) : " · never used"}</div>
+      </div>
+      ${mine ? `<button class="row-action danger" type="button"
         data-unlink-car="${r.car_id}" data-group="${g.id}">Remove</button>` : ""}
     </div>`;
   }).join("");
@@ -1507,12 +1510,16 @@ function renderGroups() {
       <h3>Cars in this group</h3>
       ${groupCarsBlock(g)}
       <h3>Members (${members.length})</h3>
-      ${members.map((m) => `<div class="row"><span>${avatar(nameOf(m.user_id))}${esc(nameOf(m.user_id))}${m.user_id === me.id ? " (you)" : ""}</span>
-        <span><span class="badge">${m.role}</span>
-        <span class="badge${m.is_driver === false ? " warn" : ""}">${m.is_driver === false ? "Passenger only" : "Driver"}</span>
-        ${m.user_id === me.id ? `<button class="small-btn" type="button"
-          data-toggle-driver="${g.id}" data-driver="${m.is_driver === false ? "true" : "false"}">${m.is_driver === false ? "I can drive" : "Passenger only"}</button>` : ""}
-        </span></div>`).join("")}
+      ${members.map((m) => `<div class="group-row">
+        ${avatar(nameOf(m.user_id))}
+        <div class="group-row-main">
+          <div class="group-row-title"><strong>${esc(nameOf(m.user_id))}</strong>${m.user_id === me.id ? `<span class="you-tag">(you)</span>` : ""}</div>
+          <div class="pill-row"><span class="badge">${m.role}</span>
+          <span class="badge${m.is_driver === false ? " warn" : ""}">${m.is_driver === false ? "Passenger only" : "Driver"}</span></div>
+        </div>
+        ${m.user_id === me.id ? `<button class="row-action toggle" type="button"
+          data-toggle-driver="${g.id}" data-driver="${m.is_driver === false ? "true" : "false"}">${m.is_driver === false ? "I can drive" : "Make passenger"}</button>` : ""}
+      </div>`).join("")}
       <p style="margin-top:14px">
         ${isOwner
           ? `<button class="danger" data-del-group="${g.id}" type="button">Delete group</button>`
