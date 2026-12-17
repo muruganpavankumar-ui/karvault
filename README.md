@@ -69,4 +69,6 @@ npm test      # before every push — exit 0 means all scenarios pass
 applies to Muse as well: run the suite before pushing or reporting
 any KarVault change complete, and add a test for every new feature or
 bug fix. CI (`.github/workflows/qa.yml`) runs the same suite on every
-push to `main`. See `qa/README.md` for the full coverage list.
+push to `main`. QA runs automatically on every push via GitHub Actions
+(`.github/workflows/qa.yml`) — see the repository's **Actions** tab for
+run results. See `qa/README.md` for the full coverage list.
