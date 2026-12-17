@@ -5,21 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#06302b">
 <title>KarVault — shared car trips, dates &amp; expenses</title>
-<link rel="icon" type="image/svg+xml" href="logo.svg?v=202612171845">
-<link rel="apple-touch-icon" href="logo.svg?v=202612171845">
-<link rel="stylesheet" href="styles.css?v=202612171845">
+<link rel="icon" type="image/svg+xml" href="logo.svg?v=202612171905">
+<link rel="apple-touch-icon" href="logo.svg?v=202612171905">
+<link rel="stylesheet" href="styles.css?v=202612171905">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><img class="logo-img" src="logo.svg?v=202612171845" alt="KarVault logo" width="44" height="44"><div><strong>KarVault</strong><small>Trips · dates · expenses</small></div></div>
-  <button id="logoutBtn" class="ghost hidden" type="button">Log out</button>
+  <div class="brand"><img class="logo-img" src="logo.svg?v=202612171905" alt="KarVault logo" width="44" height="44"><div><strong>KarVault</strong><small>Trips · dates · expenses</small></div></div>
+  <div class="top-actions">
+    <button id="accountBtn" class="ghost account-btn hidden" type="button" aria-label="Account settings"><span id="accountAvatar" class="avatar avatar-sm" aria-hidden="true">?</span><span>Account</span></button>
+    <button id="logoutBtn" class="ghost hidden" type="button">Log out</button>
+  </div>
 </header>
 
 <main id="app" class="wrap">
   <!-- Splash: shown until auth session + data resolve, so a logged-in
        refresh never flashes the landing/auth screens -->
   <section id="splashScreen" class="splash" role="status" aria-label="Loading KarVault">
-    <img class="splash-logo" src="logo.svg?v=202612171845" alt="" width="88" height="88">
+    <img class="splash-logo" src="logo.svg?v=202612171905" alt="" width="88" height="88">
     <strong class="splash-name">KarVault</strong>
     <span class="splash-spinner" aria-hidden="true"></span>
     <span class="splash-text">Loading your vault…</span>
@@ -41,7 +44,7 @@
   <!-- Home / landing -->
   <section id="homeScreen" class="hidden">
     <div class="card hero home-hero">
-      <img class="home-logo" src="logo.svg?v=202612171845" alt="KarVault logo" width="84" height="84">
+      <img class="home-logo" src="logo.svg?v=202612171905" alt="KarVault logo" width="84" height="84">
       <h1>Your car, organised.<br>Shared driving, sorted.</h1>
       <p>Karvault keeps your car details, NCT, tax, insurance and service dates, documents, trips and shared costs in one place — and fairly decides who drives next.</p>
       <div class="cta-row">
@@ -154,6 +157,7 @@
     <div id="view-car" class="view hidden"></div>
     <div id="view-expenses" class="view hidden"></div>
     <div id="view-groups" class="view hidden"></div>
+    <div id="view-account" class="view hidden"></div>
   </section>
 </main>
 
@@ -167,6 +171,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="app.js?v=202612171845"></script>
+<script src="app.js?v=202612171905"></script>
 </body>
 </html>

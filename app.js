@@ -25,6 +25,7 @@ let profile = null;
 let data = { cars: [], dates: [], documents: [], expenses: [], groups: [],
              members: [], profiles: {}, trips: [], passengers: [] };
 let currentView = "home";
+const VIEWS = ["home", "trips", "car", "expenses", "groups", "account"];
 
 function setMsg(el, text, kind) {
   el.textContent = text || "";
@@ -68,6 +69,8 @@ function showSplash() {
 function hideSplash() { $("splashScreen").classList.add("hidden"); }
 function showLanding() {
   hideSplash();
+  $("accountBtn").classList.add("hidden");
+  $("logoutBtn").classList.add("hidden");
   $("mainScreen").classList.add("hidden");
   $("authScreen").classList.remove("hidden");
   // Invite links go straight to log in / register, no landing page.
@@ -98,6 +101,7 @@ async function boot() {
   $("forgotBackBtn").onclick = () => switchAuthTab(true);
   $("resetForm").onsubmit = onResetPassword;
   watchEmail("registerForm", "registerEmailHint", false);
+  $("accountBtn").onclick = () => showView("account");
   $("logoutBtn").onclick = async () => {
     try { localStorage.removeItem("karvaultLastView"); } catch (e) {}
     await sb.auth.signOut(); location.reload();
@@ -256,6 +260,13 @@ async function ensureProfileAndCar() {
     if (error) throw error;
     profile = data;
   }
+  // If an email change was confirmed since last login, keep the profile
+  // (and therefore reminder emails) in step with the auth email.
+  if (profile && me.email && profile.email !== me.email) {
+    const { data: updated } = await sb.from("profiles")
+      .update({ email: me.email }).eq("id", me.id).select().single();
+    if (updated) profile = updated;
+  }
   const { data: cars } = await sb.from("cars").select("id").eq("owner_id", me.id);
   if ((!cars || cars.length === 0) && pending && pending.car) {
     const { error } = await sb.from("cars")
@@ -286,7 +297,7 @@ async function enterApp(user) {
   renderAll();
   let savedView = null;
   try { savedView = localStorage.getItem("karvaultLastView"); } catch (e) {}
-  const validViews = ["home", "trips", "car", "expenses", "groups"];
+  const validViews = VIEWS;
   showView(joinCode ? "groups"
     : validViews.includes(savedView) ? savedView
     : data.groups.length ? "home" : "groups");
@@ -297,6 +308,9 @@ async function enterApp(user) {
   $("mainScreen").classList.remove("hidden");
   $("bottomNav").classList.remove("hidden");
   $("logoutBtn").classList.remove("hidden");
+  $("accountBtn").classList.remove("hidden");
+  $("accountAvatar").textContent =
+    String(profile.name || "?").trim().charAt(0).toUpperCase() || "?";
 }
 
 /* ------------------------------------------------------------------ data */
@@ -393,7 +407,7 @@ const avatar = (name) =>
 function showView(view) {
   currentView = view;
   try { localStorage.setItem("karvaultLastView", view); } catch (e) {}
-  ["home", "trips", "car", "expenses", "groups"].forEach((v) => {
+  VIEWS.forEach((v) => {
     const el = $("view-" + v);
     const active = v === view;
     el.classList.toggle("hidden", !active);
@@ -413,7 +427,7 @@ function showView(view) {
 }
 
 function renderAll() {
-  renderHome(); renderTrips(); renderCar(); renderExpenses(); renderGroups();
+  renderHome(); renderTrips(); renderCar(); renderExpenses(); renderGroups(); renderAccount();
 }
 
 function myStats() {
@@ -942,6 +956,130 @@ async function joinGroup(code) {
   await refresh("You joined “" + group.name + "”. Its shared trips and " +
     "expenses now connect to your account.");
   showView("groups");
+}
+
+
+/* ------------------------------------------------------- account settings */
+function renderAccount() {
+  if (!me || !profile) return;
+  const memberSince = (profile.created_at || me.created_at || "").slice(0, 10);
+  const pendingEmail = me.new_email || "";
+  $("view-account").innerHTML = `
+    <div class="card dash-hero account-hero">
+      <span class="avatar avatar-lg" aria-hidden="true">${esc(String(profile.name || "?").trim().charAt(0).toUpperCase() || "?")}</span>
+      <div class="account-id">
+        <span class="eyebrow">Your account</span>
+        <h2>${esc(profile.name)}</h2>
+        <p class="account-email">${esc(me.email || profile.email || "")}</p>
+        <p class="account-meta">${memberSince ? "Member since " + fmtDate(memberSince) + " · " : ""}${data.cars.length} car${data.cars.length === 1 ? "" : "s"} · ${data.groups.length} group${data.groups.length === 1 ? "" : "s"}</p>
+      </div>
+    </div>
+    ${pendingEmail ? `<div class="card"><p class="msg ok">Email change pending: confirm the link sent to <strong>${esc(pendingEmail)}</strong> to finish. Until then, you still log in with ${esc(me.email)}.</p></div>` : ""}
+
+    <div class="card"><h2>Display name</h2>
+      <p class="muted small">This is the name your group members see.</p>
+      <form id="nameForm">
+        <label>Your name <input name="name" autocomplete="name" maxlength="60" value="${esc(profile.name)}" required></label>
+        <button class="primary" type="submit">Save name</button>
+      </form>
+      <p id="nameMsg" class="msg" role="status"></p>
+    </div>
+
+    <div class="card"><h2>Email address</h2>
+      <p class="muted small">Current: <strong>${esc(me.email || "")}</strong>. Changing it sends a confirmation link to the new address — your login email only changes once you confirm.</p>
+      <form id="emailForm">
+        <label>New email <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+        <button class="primary" type="submit">Change email</button>
+      </form>
+      <p id="emailMsg" class="msg" role="status"></p>
+    </div>
+
+    <div class="card"><h2>Password</h2>
+      <p class="muted small">Enter your current password, then choose a new one.</p>
+      <form id="passwordForm">
+        <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+        <label>New password <input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label>Repeat new password <input name="password2" type="password" autocomplete="new-password" minlength="6" required></label>
+        <button class="primary" type="submit">Change password</button>
+      </form>
+      <p id="passwordMsg" class="msg" role="status"></p>
+    </div>`;
+
+  const busy = (form, on) => {
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn) { btn.disabled = on; btn.style.opacity = on ? ".65" : ""; }
+  };
+
+  $("nameForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const name = new FormData(e.target).get("name").trim();
+    if (!name) return setMsg($("nameMsg"), "Enter a name.", "error");
+    busy(e.target, true);
+    // Upsert so a missing profile row (e.g. after a data wipe) is recreated.
+    const { data: updated, error } = await sb.from("profiles")
+      .upsert({ id: me.id, name, email: me.email }, { onConflict: "id" })
+      .select().single();
+    busy(e.target, false);
+    if (error) return setMsg($("nameMsg"), error.message, "error");
+    profile = updated;
+    data.profiles[me.id] = profile.name;
+    $("hello").textContent = "Hi " + profile.name + " 👋";
+    $("accountAvatar").textContent =
+      String(profile.name).trim().charAt(0).toUpperCase() || "?";
+    renderAll(); showView("account");
+    setMsg($("nameMsg"), "Name saved.", "ok");
+  };
+
+  $("emailForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const email = new FormData(e.target).get("email").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      return setMsg($("emailMsg"), "Enter a valid email address.", "error");
+    if (email.toLowerCase() === String(me.email || "").toLowerCase())
+      return setMsg($("emailMsg"), "That is already your email address.", "error");
+    busy(e.target, true);
+    const { data: exists } = await sb.rpc("email_exists", { check_email: email });
+    if (exists) {
+      busy(e.target, false);
+      return setMsg($("emailMsg"),
+        "That email already has a KarVault account.", "error");
+    }
+    const { data: updated, error } = await sb.auth.updateUser(
+      { email }, { emailRedirectTo: "https://karvault.online/" });
+    busy(e.target, false);
+    if (error) return setMsg($("emailMsg"), error.message, "error");
+    if (updated && updated.user) me = updated.user;
+    e.target.reset();
+    renderAll(); showView("account");
+    setMsg($("emailMsg"),
+      me.email && me.email.toLowerCase() === email.toLowerCase() && !me.new_email
+        ? "Email updated to " + email + "."
+        : "Confirmation link sent to " + email + ". Open it to finish — " +
+          "until then, keep logging in with your current email.", "ok");
+  };
+
+  $("passwordForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    if (f.get("password").length < 6)
+      return setMsg($("passwordMsg"),
+        "New password must be at least 6 characters.", "error");
+    if (f.get("password") !== f.get("password2"))
+      return setMsg($("passwordMsg"), "The two new passwords do not match.", "error");
+    busy(e.target, true);
+    // Reauthenticate with the current password before allowing a change.
+    const { error: reauthError } = await sb.auth.signInWithPassword({
+      email: me.email, password: f.get("current") });
+    if (reauthError) {
+      busy(e.target, false);
+      return setMsg($("passwordMsg"), "Current password is incorrect.", "error");
+    }
+    const { error } = await sb.auth.updateUser({ password: f.get("password") });
+    busy(e.target, false);
+    if (error) return setMsg($("passwordMsg"), error.message, "error");
+    e.target.reset();
+    setMsg($("passwordMsg"), "Password changed.", "ok");
+  };
 }
 
 async function refresh(message) {
