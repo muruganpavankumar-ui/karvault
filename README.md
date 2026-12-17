@@ -25,7 +25,7 @@ without warning. Reminders are checked daily and each one is sent only once
 per due date.
 
 ## Groups (for people who drive together)
-- Create a group and share the **invite link** (or join code) with the people you drive with regularly. The group creator must have at least one car on their account and chooses which car to connect to the group; people joining a group do not need a car.
+- Create a group and share the **invite link** (or join code) with the people you drive with regularly. The group creator must have at least one car on their account and chooses which car to connect to the group; people joining a group do not need a car — joining optionally asks which of their cars to connect to the group and whether they want to be a driver or passenger only (both changeable later in Groups; passenger-only members are excluded from who-drives-next and the driver picker).
 - When someone joins, their membership connects to their own account, so their trips and expenses are tracked properly.
 - Group owners can delete a group; members can leave.
 

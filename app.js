@@ -30,6 +30,7 @@ let currentView = "home";
 let pendingConfirmEmail = ""; // email awaiting confirmation (resend target)
 let justConfirmed = false;    // landed here from a confirmation link
 let expenseCarFilter = null;  // null = all, "" = general, else car id
+let pendingJoinCode = "";     // invite-link code awaiting car/driver choices
 const VIEWS = ["home", "trips", "car", "expenses", "groups", "account"];
 
 /* Status messages float as toasts above the bottom nav — they never
@@ -463,11 +464,15 @@ async function enterApp(user) {
     return setMsg($("authMsg"), "Could not load your account: " + err.message, "error");
   }
 
-  // Invite link: ?join=CODE — join straight away now that we're logged in.
+  // Invite link: ?join=CODE — ask the optional join questions (which
+  // car to connect, driver or passenger only) before joining, unless
+  // already a member of that group.
   const joinCode = new URLSearchParams(location.search).get("join");
   if (joinCode) {
     history.replaceState(null, "", location.pathname);
-    await joinGroup(joinCode);
+    if (!data.groups.some((g) =>
+        g.invite_code === String(joinCode).trim().toUpperCase()))
+      pendingJoinCode = String(joinCode).trim();
   }
   renderAll();
   let savedView = null;
@@ -568,12 +573,22 @@ const nameOf = (id) => data.profiles[id] || "Someone";
 const groupMembers = (gid) => data.members.filter((m) => m.group_id === gid);
 const groupTrips = (gid) => data.trips.filter((t) => t.group_id === gid);
 const groupExpenses = (gid) => data.expenses.filter((x) => x.group_id === gid);
+const memberOf = (gid, uid) =>
+  data.members.find((m) => m.group_id === gid && m.user_id === uid);
+/* Driver status is per group; rows from before the column existed
+   (or a not-yet-deployed migration) count as drivers. */
+const isDriverIn = (gid, uid) => {
+  const m = memberOf(gid, uid);
+  return !m || m.is_driver !== false;
+};
 
 /* Fair rotation: among the people going, whoever has driven fewest shared
    trips in this group drives next; ties go to whoever drove longest ago. */
 function whoDrivesNext(gid, goingIds) {
   const trips = groupTrips(gid);
-  const scored = goingIds.map((id) => {
+  const drivers = goingIds.filter((id) => isDriverIn(gid, id));
+  if (!drivers.length) return null;
+  const scored = drivers.map((id) => {
     const mine = trips.filter((t) => t.driver_id === id);
     const last = mine.length
       ? Math.max(...mine.map((t) => new Date(t.trip_date).getTime())) : 0;
@@ -709,7 +724,8 @@ function renderHome() {
     return `<div class="row"><div><strong>${esc(g.name)}</strong>
       <div class="sub">Next to drive (whole group)${nextCar
         ? " · Next car: " + esc(ownerCarLabel(nextCar)) : ""}</div></div>
-      <span class="next-driver">${avatar(nameOf(next.id))}${esc(nameOf(next.id))}</span></div>`;
+      ${next ? `<span class="next-driver">${avatar(nameOf(next.id))}${esc(nameOf(next.id))}</span>`
+             : `<span class="badge">No drivers yet</span>`}</div>`;
   }).join("");
 
   $("view-home").innerHTML = `
@@ -737,7 +753,7 @@ function renderHome() {
 function memberChecks(gid, prefix, checkedAll) {
   return groupMembers(gid).map((m) => `
     <label><input type="checkbox" name="${prefix}" value="${m.user_id}"
-      ${checkedAll ? "checked" : ""}> ${esc(nameOf(m.user_id))}</label>`).join("");
+      ${checkedAll ? "checked" : ""}> ${esc(nameOf(m.user_id))}${m.is_driver === false ? " (passenger only)" : ""}</label>`).join("");
 }
 
 function renderTrips() {
@@ -769,7 +785,7 @@ function renderTrips() {
       const drove = groupTrips(g.id).filter((t) => t.driver_id === m.user_id).length;
       const rode = data.passengers.filter((p) => p.user_id === m.user_id &&
         groupTrips(g.id).some((t) => t.id === p.trip_id)).length;
-      return `<div class="row"><span>${esc(nameOf(m.user_id))}</span>
+      return `<div class="row"><span>${esc(nameOf(m.user_id))}${m.is_driver === false ? " (passenger only)" : ""}</span>
         <span class="sub">drove ${drove} · passenger ${rode}</span></div>`;
     }).join("");
     const carRows = groupCars(g.id).map((r) => {
@@ -816,12 +832,15 @@ function renderTrips() {
 
   const refreshTripPeople = () => {
     const gid = document.querySelector("#tripForm [name=group_id]").value;
-    const people = gid ? groupMembers(gid).map((m) => m.user_id) : [me.id];
-    $("tripDriver").innerHTML = people.map((id) =>
-      `<option value="${id}" ${id === me.id ? "selected" : ""}>${esc(nameOf(id))}</option>`).join("");
+    const allPeople = gid ? groupMembers(gid).map((m) => m.user_id) : [me.id];
+    // Passenger-only members never appear as the driver.
+    const people = gid ? allPeople.filter((id) => isDriverIn(gid, id)) : allPeople;
+    $("tripDriver").innerHTML = people.length ? people.map((id) =>
+      `<option value="${id}" ${id === me.id ? "selected" : ""}>${esc(nameOf(id))}</option>`).join("")
+      : `<option value="">No drivers in this group yet</option>`;
     $("tripPassengers").innerHTML = gid
       ? `<p class="muted small">Passengers:</p>` + memberChecks(gid, "passengers", false) : "";
-    const suggested = gid ? whichCarNext(gid, people) : null;
+    const suggested = gid ? whichCarNext(gid, allPeople) : null;
     const carOpts = gid
       ? groupCars(gid).map((r) => ({ id: r.car_id, owner: r.owner_id,
           label: ownerCarLabel(r) + (r.car.reg ? " (" + r.car.reg + ")" : "") +
@@ -874,8 +893,10 @@ function renderTrips() {
           `<span class="muted">(used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"}` +
           `${nextCar.last ? ", last " + fmtDate(nextCar.last) : ", never used yet"})</span><br>`
         : `<span class="muted">No cars linked to this group yet — members with a car can add it in the Groups tab. Members without one ride as passengers.</span><br>`) +
-        `<span class="next-driver">${esc(nameOf(next.id))}</span> drives next ` +
-        `<span class="muted">(driven ${next.count} shared trip${next.count === 1 ? "" : "s"} in this group)</span>`;
+        (next
+          ? `<span class="next-driver">${esc(nameOf(next.id))}</span> drives next ` +
+            `<span class="muted">(driven ${next.count} shared trip${next.count === 1 ? "" : "s"} in this group)</span>`
+          : `<span class="muted">Nobody going is marked as a driver in this group — a member can switch to driver in the Groups tab.</span>`);
       mainMsg("");
     };
   }
@@ -906,6 +927,10 @@ async function onAddTrip(e) {
         : "A trip needs a car — add your car first (My car tab).")
       : "Choose which car was used for this trip.", "error");
   const driver = f.get("driver_id");
+  if (!driver || (gid && !isDriverIn(gid, driver)))
+    return mainMsg(gid
+      ? "Choose a driver — passenger-only members cannot be the driver."
+      : "Choose who drove.", "error");
   const passengers = f.getAll("passengers").filter((id) => id !== driver);
   const row = {
     group_id: gid,
@@ -1248,7 +1273,7 @@ function groupCarsBlock(g) {
     ${nextCar ? `<p class="next-car-line">Next car: <strong>${esc(ownerCarLabel(nextCar))}</strong>
       <span class="muted">(used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"}${nextCar.last
         ? ", last " + fmtDate(nextCar.last) : ", never used yet"})</span></p>` : ""}
-    ${noCarYet ? `<p class="muted small">Not in the car rotation (passenger${noCarYet.includes(",") ? "s" : ""}): ${esc(noCarYet)}</p>` : ""}
+    ${noCarYet ? `<p class="muted small">No car connected to this group yet: ${esc(noCarYet)}</p>` : ""}
     ${addForm}`;
 }
 
@@ -1257,6 +1282,33 @@ function membersWithoutCar(g) {
   return groupMembers(g.id).filter((m) => !owners.has(m.user_id))
     .map((m) => nameOf(m.user_id)).join(", ");
 }
+
+/* Optional join questions, shared by join-by-code and invite link:
+   which of your cars to connect (or skip), and driver vs passenger
+   only. Both can be changed later in the Groups tab. */
+function joinOptionsFields() {
+  const carField = data.cars.length ? `
+        <label>Add one of your cars to this group (optional)
+          <select name="car_id">
+            <option value="">No car / skip for now</option>
+            ${data.cars.map((c) =>
+              `<option value="${c.id}">${esc(carLabel(c))}${c.reg ? " (" + esc(c.reg) + ")" : ""}</option>`).join("")}
+          </select></label>`
+    : `<p class="muted small">You have no car on your account — that is fine.
+        You can add one later in My car and connect it to the group.</p>
+       <input type="hidden" name="car_id" value="">`;
+  return `${carField}
+        <label>Will you drive in this group? (optional)
+          <select name="is_driver">
+            <option value="true" selected>Yes — I can drive</option>
+            <option value="false">No — passenger only</option>
+          </select></label>`;
+}
+const joinChoices = (form) => {
+  const f = new FormData(form);
+  return { carId: f.get("car_id") || null,
+           isDriver: f.get("is_driver") !== "false" };
+};
 
 function renderGroups() {
   const blocks = data.groups.map((g) => {
@@ -1275,7 +1327,11 @@ function renderGroups() {
       ${groupCarsBlock(g)}
       <h3>Members (${members.length})</h3>
       ${members.map((m) => `<div class="row"><span>${avatar(nameOf(m.user_id))}${esc(nameOf(m.user_id))}${m.user_id === me.id ? " (you)" : ""}</span>
-        <span class="badge">${m.role}</span></div>`).join("")}
+        <span><span class="badge">${m.role}</span>
+        <span class="badge${m.is_driver === false ? " warn" : ""}">${m.is_driver === false ? "Passenger only" : "Driver"}</span>
+        ${m.user_id === me.id ? `<button class="small-btn" type="button"
+          data-toggle-driver="${g.id}" data-driver="${m.is_driver === false ? "true" : "false"}">${m.is_driver === false ? "I can drive" : "Passenger only"}</button>` : ""}
+        </span></div>`).join("")}
       <p style="margin-top:14px">
         ${isOwner
           ? `<button class="danger" data-del-group="${g.id}" type="button">Delete group</button>`
@@ -1285,6 +1341,14 @@ function renderGroups() {
   }).join("");
 
   $("view-groups").innerHTML = `
+    ${pendingJoinCode ? `<div class="card join-invite-card"><span class="eyebrow">Group invite</span>
+      <h2>You have been invited to a group</h2>
+      <p class="muted small">Two quick optional choices, then you are in.
+        You can change both later here in Groups.</p>
+      <form id="pendingJoinForm">${joinOptionsFields()}
+        <button class="primary" type="submit">Join group</button>
+        <button class="small-btn" type="button" id="pendingJoinDismiss">Not now</button>
+      </form></div>` : ""}
     <div class="card"><h2>Create a group</h2>
       <p class="muted small">For people who drive regularly together — your house,
         family, friends. You’ll get a shareable invite link straight away.</p>
@@ -1303,6 +1367,7 @@ function renderGroups() {
       <form id="joinForm">
         <label>Invite code <input name="code" required placeholder="e.g. K7QX2M"
           autocapitalize="characters"></label>
+        ${joinOptionsFields()}
         <button class="primary" type="submit">Join group</button>
       </form>
     </div>
@@ -1314,8 +1379,31 @@ function renderGroups() {
   });
   $("joinForm").onsubmit = async (e) => {
     e.preventDefault();
-    await joinGroup(new FormData(e.target).get("code"));
+    await joinGroup(new FormData(e.target).get("code"), joinChoices(e.target));
   };
+  if ($("pendingJoinForm")) {
+    $("pendingJoinForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const code = pendingJoinCode;
+      pendingJoinCode = "";
+      await joinGroup(code, joinChoices(e.target));
+    };
+    $("pendingJoinDismiss").onclick = () => {
+      pendingJoinCode = "";
+      renderGroups(); showView("groups");
+    };
+  }
+  document.querySelectorAll("[data-toggle-driver]").forEach((b) => {
+    b.onclick = async () => {
+      const wantDriver = b.dataset.driver === "true";
+      const { error } = await sb.rpc("set_my_group_driver",
+        { gid: b.dataset.toggleDriver, p_is_driver: wantDriver });
+      if (error) return mainMsg(error.message, "error");
+      await refresh(wantDriver
+        ? "You are a driver in this group again. 🚗"
+        : "You are passenger only in this group now.", "groups");
+    };
+  });
   document.querySelectorAll("[data-copy]").forEach((b) => {
     b.onclick = async () => {
       try { await navigator.clipboard.writeText(b.dataset.copy); mainMsg("Invite link copied.", "ok"); }
@@ -1413,12 +1501,29 @@ async function onCreateGroup(e) {
   mainMsg("Could not create the group, please try again.", "error");
 }
 
-async function joinGroup(code) {
-  const { data: group, error } = await sb.rpc("join_group_by_code",
-    { code: String(code || "").trim() });
-  if (error) { showView("groups"); mainMsg(error.message, "error"); return; }
-  await refresh("You joined “" + group.name + "”. Its shared trips and " +
-    "expenses now connect to your account.", "groups");
+async function joinGroup(code, choices) {
+  choices = choices || { carId: null, isDriver: true };
+  let { data: group, error } = await sb.rpc("join_group_by_code", {
+    code: String(code || "").trim(),
+    p_is_driver: choices.isDriver,
+    p_car_id: choices.carId || null });
+  if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
+    // Migration not deployed yet: join the old way, then apply the
+    // choices best-effort so joining itself never breaks.
+    ({ data: group, error } = await sb.rpc("join_group_by_code",
+      { code: String(code || "").trim() }));
+    if (!error && group && choices.carId)
+      await sb.from("group_cars").insert(
+        { group_id: group.id, car_id: choices.carId, owner_id: me.id });
+  }
+  if (error) {
+    pendingJoinCode = "";
+    renderAll(); showView("groups"); mainMsg(error.message, "error"); return;
+  }
+  await refresh("You joined “" + group.name + "”" +
+    (choices.isDriver ? " as a driver" : " as passenger only") +
+    (choices.carId ? ", with your car connected" : "") +
+    ". Its shared trips and expenses now connect to your account.", "groups");
 }
 
 

@@ -444,3 +444,6 @@ input[type="file"]{padding:12px 14px;background:#fdf6e3}
 
 /* iOS: never let a form control compute below 16px (auto-zoom) */
 input,select,textarea{font-size:max(16px,1em)}
+
+/* group invite join-options card */
+.join-invite-card{border:2px solid var(--gold);background:linear-gradient(180deg,#fffaf0,var(--card))}
