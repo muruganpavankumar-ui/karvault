@@ -756,7 +756,8 @@ function renderTrips() {
       ${t.distance_km ? " · " + t.distance_km + " km" : ""}
       ${g ? " · " + esc(g.name) : " · personal"}
       ${t.car_id && data.linkedCars[t.car_id]
-        ? " · car: " + esc(carLabel(data.linkedCars[t.car_id])) : ""}
+        ? " · car: " + esc(carLabel(data.linkedCars[t.car_id]))
+        : " · Car not recorded"}
       ${t.note ? " · " + esc(t.note) : ""}</div></div>
       ${(t.created_by === me.id || t.driver_id === me.id)
         ? `<button class="small-btn danger" data-del-trip="${t.id}" type="button">Delete</button>` : ""}
@@ -797,7 +798,8 @@ function renderTrips() {
         <label>Group (or personal)
           <select name="group_id"><option value="">Just me / personal</option>${groupOptions}</select></label>
         <label>Who drove? <select name="driver_id" id="tripDriver"></select></label>
-        <label>Car used <select name="car_id" id="tripCar"></select></label>
+        <label>Car used <select name="car_id" id="tripCar" required></select></label>
+        <div id="tripCarHint"></div>
         <div class="checks" id="tripPassengers"></div>
         <label>Where to? <input name="destination" required placeholder="e.g. Tesco, airport, Galway"></label>
         <label>Distance in km (optional)
@@ -826,10 +828,25 @@ function renderTrips() {
             (suggested && suggested.car_id === r.car_id ? " — next car" : "") }))
       : data.cars.map((c) => ({ id: c.id, owner: me.id,
           label: carLabel(c) + (c.reg ? " (" + c.reg + ")" : "") }));
-    $("tripCar").innerHTML = `<option value="">Not recorded</option>` +
-      carOpts.map((o) => `<option value="${o.id}" data-owner="${o.owner}"
-        ${suggested && suggested.car_id === o.id ? "selected" : ""}
-        ${!gid && carOpts.length === 1 ? "selected" : ""}>${esc(o.label)}</option>`).join("");
+    // A trip always uses a car: no "not recorded" choice. Personal
+    // trips pick from your cars; group trips from cars linked to the
+    // group. With none available, saving is blocked with a shortcut.
+    const preselect = suggested ? suggested.car_id
+      : (carOpts.length === 1 ? carOpts[0].id : "");
+    $("tripCar").innerHTML = carOpts.length
+      ? (preselect ? "" : `<option value="" selected>Choose a car…</option>`) +
+        carOpts.map((o) => `<option value="${o.id}" data-owner="${o.owner}"
+          ${preselect === o.id ? "selected" : ""}>${esc(o.label)}</option>`).join("")
+      : `<option value="" selected>${gid
+          ? "No cars linked to this group yet"
+          : "No car on your account yet"}</option>`;
+    $("tripCarHint").innerHTML = carOpts.length ? "" : (gid
+      ? `<p class="muted small">A trip needs a car. Link a car to this group first — members with a car can add it in the Groups tab.</p>
+         <button class="small-btn" type="button" id="tripCarFix">Go to Groups</button>`
+      : `<p class="muted small">A trip needs a car. Add your car first, then log the trip.</p>
+         <button class="small-btn" type="button" id="tripCarFix">Add your car first</button>`);
+    const fixBtn = $("tripCarFix");
+    if (fixBtn) fixBtn.onclick = () => showView(gid ? "groups" : "car");
     $("tripCar").onchange = () => {
       const opt = $("tripCar").selectedOptions[0];
       const owner = opt && opt.dataset.owner;
@@ -877,10 +894,21 @@ async function onAddTrip(e) {
   const f = new FormData(e.target);
   if (f.get("trip_date") > todayISO())
     return mainMsg("Trip date cannot be in the future.", "error");
+  const gid = f.get("group_id") || null;
+  const carId = f.get("car_id") || "";
+  const allowedCars = gid
+    ? groupCars(gid).map((r) => r.car_id)
+    : data.cars.map((c) => c.id);
+  if (!carId || !allowedCars.includes(carId))
+    return mainMsg(!allowedCars.length
+      ? (gid
+        ? "A trip needs a car — link a car to this group first (Groups tab)."
+        : "A trip needs a car — add your car first (My car tab).")
+      : "Choose which car was used for this trip.", "error");
   const driver = f.get("driver_id");
   const passengers = f.getAll("passengers").filter((id) => id !== driver);
   const row = {
-    group_id: f.get("group_id") || null,
+    group_id: gid,
     driver_id: driver,
     destination: f.get("destination").trim(),
     distance_km: f.get("distance_km") ? Number(f.get("distance_km")) : null,
@@ -888,7 +916,7 @@ async function onAddTrip(e) {
     created_by: me.id
   };
   if (carRotationReady) {
-    row.car_id = f.get("car_id") || null;
+    row.car_id = carId;
     row.note = (f.get("note") || "").trim() || null;
   }
   const { data: trip, error } = await sb.from("trips").insert(row).select().single();
