@@ -857,7 +857,11 @@ function restoreFormState(viewEl, saved) {
   };
   // Selects that rebuild dependent fields (group pickers) go first,
   // firing their change handler, then everything else lands on top.
-  const drivers = ["tripForm::group_id", "expenseForm::group_id", "::nextGroup"];
+  // trip driver after its group: firing its change rebuilds the
+  // passenger list (driver excluded) and auto-selects their car;
+  // a manually chosen car is restored afterwards and sticks.
+  const drivers = ["tripForm::group_id", "tripForm::driver_id",
+    "expenseForm::group_id", "::nextGroup"];
   for (const key of drivers) {
     if (!saved.has(key)) continue;
     apply(key, saved.get(key));
@@ -931,10 +935,12 @@ function renderHome() {
     </div>`;
 }
 
-function memberChecks(gid, prefix, checkedAll) {
-  return groupMembers(gid).map((m) => `
+function memberChecks(gid, prefix, checkedAll, excludeId, checkedIds) {
+  return groupMembers(gid)
+    .filter((m) => m.user_id !== excludeId)
+    .map((m) => `
     <label><input type="checkbox" name="${prefix}" value="${m.user_id}"
-      ${checkedAll ? "checked" : ""}> ${esc(nameOf(m.user_id))}${m.is_driver === false ? " (passenger only)" : ""}</label>`).join("");
+      ${(checkedIds ? checkedIds.includes(m.user_id) : checkedAll) ? "checked" : ""}> ${esc(nameOf(m.user_id))}${m.is_driver === false ? " (passenger only)" : ""}</label>`).join("");
 }
 
 function renderTrips() {
@@ -1016,11 +1022,14 @@ function renderTrips() {
     const allPeople = gid ? groupMembers(gid).map((m) => m.user_id) : [me.id];
     // Passenger-only members never appear as the driver.
     const people = gid ? allPeople.filter((id) => isDriverIn(gid, id)) : allPeople;
+    const driverId = people.includes(me.id) ? me.id : (people[0] || "");
     $("tripDriver").innerHTML = people.length ? people.map((id) =>
-      `<option value="${id}" ${id === me.id ? "selected" : ""}>${esc(nameOf(id))}</option>`).join("")
+      `<option value="${id}" ${id === driverId ? "selected" : ""}>${esc(nameOf(id))}</option>`).join("")
       : `<option value="">No drivers in this group yet</option>`;
+    // The driver is never also a passenger.
     $("tripPassengers").innerHTML = gid
-      ? `<p class="muted small">Passengers:</p>` + memberChecks(gid, "passengers", false) : "";
+      ? `<p class="muted small">Passengers:</p>` +
+        memberChecks(gid, "passengers", false, driverId) : "";
     const suggested = gid ? whichCarNext(gid, allPeople) : null;
     const carOpts = gid
       ? groupCars(gid).map((r) => ({ id: r.car_id, owner: r.owner_id,
@@ -1031,7 +1040,12 @@ function renderTrips() {
     // A trip always uses a car: no "not recorded" choice. Personal
     // trips pick from your cars; group trips from cars linked to the
     // group. With none available, saving is blocked with a shortcut.
-    const preselect = suggested ? suggested.car_id
+    // The selected driver's own car is pre-selected when they have
+    // one here; the next-car suggestion is only the fallback (it
+    // stays labelled above and in "Whose car next?").
+    const driverCar = carOpts.find((o) => o.owner === driverId);
+    const preselect = driverCar ? driverCar.id
+      : suggested ? suggested.car_id
       : (carOpts.length === 1 ? carOpts[0].id : "");
     $("tripCar").innerHTML = carOpts.length
       ? (preselect ? "" : `<option value="" selected>Choose a car…</option>`) +
@@ -1047,11 +1061,25 @@ function renderTrips() {
          <button class="small-btn" type="button" id="tripCarFix">Add your car first</button>`);
     const fixBtn = $("tripCarFix");
     if (fixBtn) fixBtn.onclick = () => showView(gid ? "groups" : "car");
-    $("tripCar").onchange = () => {
-      const opt = $("tripCar").selectedOptions[0];
-      const owner = opt && opt.dataset.owner;
-      if (owner && people.includes(owner)) $("tripDriver").value = owner;
+    // Driver -> car, one way only: choosing a driver auto-selects
+    // their car (if they have one here) and removes them from the
+    // passengers, keeping other passenger ticks. Changing the car
+    // manually afterwards sticks and never changes the driver, so
+    // driving someone else's car stays possible with no fight/loop.
+    // A driver with no car here leaves the car choice untouched.
+    $("tripDriver").onchange = () => {
+      const id = $("tripDriver").value;
+      if (gid) {
+        const ticked = [...document.querySelectorAll("[name=passengers]:checked")]
+          .map((c) => c.value);
+        $("tripPassengers").innerHTML =
+          `<p class="muted small">Passengers:</p>` +
+          memberChecks(gid, "passengers", false, id, ticked);
+      }
+      const own = carOpts.find((o) => o.owner === id);
+      if (own) $("tripCar").value = own.id;
     };
+    $("tripCar").onchange = null;
   };
   document.querySelector("#tripForm [name=group_id]").onchange = refreshTripPeople;
   refreshTripPeople();
