@@ -131,7 +131,7 @@ button.small-btn.danger{color:var(--red);background:var(--red-soft)}
 /* ---------- Forms ---------- */
 label{display:block;font-weight:650;font-size:13.5px;color:var(--muted);margin:14px 0 0}
 input,select,textarea{
-  width:100%;margin-top:6px;padding:15px 16px;font:inherit;font-weight:550;color:var(--ink);
+  width:100%;margin-top:6px;padding:15px 16px;font:inherit;font-size:16px;font-weight:550; /* 16px min stops iOS Safari auto-zoom on focus */color:var(--ink);
   background:#fffef9;border:1.5px solid var(--line);border-radius:16px;
   transition:border-color .2s,box-shadow .25s var(--ease);
 }
@@ -441,3 +441,6 @@ input[type="file"]{padding:12px 14px;background:#fdf6e3}
 .chip-btn:active{transform:scale(.96)}
 .chip-btn.active{background:linear-gradient(135deg,var(--emerald-bright),var(--deep));
   border-color:transparent;color:#fff;box-shadow:0 10px 22px -12px rgba(6,48,43,.8)}
+
+/* iOS: never let a form control compute below 16px (auto-zoom) */
+input,select,textarea{font-size:max(16px,1em)}
