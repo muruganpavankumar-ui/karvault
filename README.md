@@ -38,6 +38,7 @@ per due date.
 
 ### Shared expenses
 - Log fuel, parking, tolls, servicing and other car costs.
+- Every expense asks which car it is for — your own cars for personal expenses, the group's linked cars for shared ones, or "No car / general". History, a by-car monthly summary and a car filter keep multiple cars apart.
 - Expenses are attributed to **who paid**, split equally among group members, with a settle-up view showing who owes whom.
 - Each member's share also appears in their own account for personal expense tracking.
 

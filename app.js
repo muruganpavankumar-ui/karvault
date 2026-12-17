@@ -29,6 +29,7 @@ let carRotationReady = false; // group_cars table + trips.car_id exist
 let currentView = "home";
 let pendingConfirmEmail = ""; // email awaiting confirmation (resend target)
 let justConfirmed = false;    // landed here from a confirmation link
+let expenseCarFilter = null;  // null = all, "" = general, else car id
 const VIEWS = ["home", "trips", "car", "expenses", "groups", "account"];
 
 function setMsg(el, text, kind) {
@@ -480,6 +481,14 @@ async function loadAll() {
     carRotationReady = !probe.error;
   }
   data.cars.forEach((c) => { data.linkedCars[c.id] = c; });
+  // Cars named on expenses (group cars paid for by others) so history
+  // can show make/model/reg. RLS only returns own or group-linked cars.
+  const expCarIds = [...new Set(data.expenses.map((x) => x.car_id)
+    .filter((id) => id && !data.linkedCars[id]))];
+  if (expCarIds.length) {
+    const ec = await sb.from("cars").select("*").in("id", expCarIds);
+    if (!ec.error) (ec.data || []).forEach((c) => { data.linkedCars[c.id] = c; });
+  }
 
   const ids = new Set([me.id]);
   data.members.forEach((m) => ids.add(m.user_id));
@@ -517,6 +526,19 @@ const groupCars = (gid) => data.groupCars.filter((r) => r.group_id === gid)
 const carLabel = (car) => car ? (car.make + " " + car.model).trim() : "";
 const ownerCarLabel = (r) =>
   nameOf(r.owner_id) + "'s " + carLabel(r.car);
+const carFullLabel = (car) => car
+  ? carLabel(car) + (car.reg ? " · " + car.reg : "") : "";
+/* Cars an expense can be attached to: personal -> your own cars;
+   group -> cars linked to that group. "No car / general" is always
+   an explicit extra choice in the form. */
+function expenseCarOptions(gid) {
+  if (!gid) return data.cars.map((c) => ({ id: c.id, label: carFullLabel(c) }));
+  return groupCars(gid).map((r) => ({
+    id: r.car_id, label: ownerCarLabel(r) + (r.car.reg ? " · " + r.car.reg : "")
+  }));
+}
+const expenseCarLabel = (x) => x.car_id
+  ? (carFullLabel(data.linkedCars[x.car_id]) || "a car") : "No car / general";
 
 function carUsage(gid, carId) {
   const mine = groupTrips(gid).filter((t) => t.car_id === carId);
@@ -828,10 +850,15 @@ function renderCar() {
         </form>
       </div>`;
     }).join("");
+    const month = todayISO().slice(0, 7);
+    const carExp = data.expenses.filter((x) =>
+      x.car_id === car.id && x.expense_date.startsWith(month));
+    const carExpTotal = carExp.reduce((sum, x) => sum + Number(x.amount), 0);
     return `<div class="card car-card">
       <span class="eyebrow">My car</span>
       <h2>${esc(car.make)} ${esc(car.model)} ${car.year ? "(" + car.year + ")" : ""}</h2>
-      <span class="reg-plate">${esc(car.reg)}</span>${dates}
+      <span class="reg-plate">${esc(car.reg)}</span>
+      <p class="muted small">Expenses this month: <strong>${eur(carExpTotal)}</strong>${carExp.length ? " · " + carExp.length + (carExp.length === 1 ? " expense" : " expenses") : ""}</p>${dates}
     </div>`;
   }).join("");
 
@@ -966,13 +993,35 @@ function renderExpenses() {
     return `<h3>${esc(g.name)}</h3>${rows}`;
   }).join("");
 
-  const rows = data.expenses.slice(0, 30).map((x) => {
+  // Per-car totals for this month (own cars, group cars, general).
+  const byCar = new Map();
+  for (const x of mine) {
+    const key = x.car_id || "";
+    const cur = byCar.get(key) || { total: 0, count: 0 };
+    cur.total += Number(x.amount); cur.count += 1;
+    byCar.set(key, cur);
+  }
+  const byCarRows = [...byCar.entries()]
+    .sort((a, b) => b[1].total - a[1].total).map(([key, v]) => `
+      <div class="row"><div><strong>${esc(key
+        ? (carFullLabel(data.linkedCars[key]) || "A car") : "No car / general")}</strong>
+        <div class="sub">${v.count} ${v.count === 1 ? "expense" : "expenses"} this month</div></div>
+      <strong>${eur(v.total)}</strong></div>`).join("");
+  const filterKeys = [...new Set(data.expenses.map((x) => x.car_id || ""))];
+  const filterChips = data.expenses.length ? `<div class="chip-row">
+      <button type="button" class="chip-btn${expenseCarFilter === null ? " active" : ""}" data-exp-filter="__all">All cars</button>
+      ${filterKeys.map((key) => `<button type="button" class="chip-btn${expenseCarFilter === key ? " active" : ""}" data-exp-filter="${esc(key)}">${esc(key ? (carFullLabel(data.linkedCars[key]) || "A car") : "No car / general")}</button>`).join("")}
+    </div>` : "";
+  const visibleExpenses = expenseCarFilter === null ? data.expenses
+    : data.expenses.filter((x) => (x.car_id || "") === expenseCarFilter);
+  const rows = visibleExpenses.slice(0, 30).map((x) => {
     const g = data.groups.find((gr) => gr.id === x.group_id);
     const n = g ? (groupMembers(g.id).length || 1) : 1;
     return `<div class="row"><div>
       <strong>${eur(x.amount)} · ${esc(x.category)}</strong>
       <div class="sub">${fmtDate(x.expense_date)} · paid by ${esc(nameOf(x.paid_by))}
       ${g ? " · " + esc(g.name) + " · your share " + eur(Number(x.amount) / n) : " · personal"}
+      · ${esc(expenseCarLabel(x))}
       ${x.note ? " · " + esc(x.note) : ""}</div></div>
       ${(x.created_by === me.id || x.paid_by === me.id)
         ? `<button class="small-btn danger" data-del-exp="${x.id}" type="button">Delete</button>` : ""}
@@ -995,6 +1044,7 @@ function renderExpenses() {
             ${data.groups.map((g) => `<option value="${g.id}">${esc(g.name)} (split equally)</option>`).join("")}
           </select></label>
         <label>Who paid? <select name="paid_by" id="expPaidBy"></select></label>
+        <label>Car <select name="car_id" id="expCar"></select></label>
         <label>Category
           <select name="category">${CATEGORIES.map((c) =>
             `<option value="${c}">${c[0].toUpperCase() + c.slice(1)}</option>`).join("")}</select></label>
@@ -1005,24 +1055,45 @@ function renderExpenses() {
         <button class="primary" type="submit">Save expense</button>
       </form>
     </div>
+    ${byCarRows ? `<div class="card"><h2>By car this month</h2>${byCarRows}</div>` : ""}
     <div class="card"><h2>Recent expenses</h2>
-      ${rows || `<p class="empty">No expenses yet.</p>`}</div>`;
+      ${filterChips}
+      ${rows || `<p class="empty">${data.expenses.length ? "No expenses for this car yet." : "No expenses yet."}</p>`}</div>`;
 
   const refreshPayers = () => {
     const gid = $("expGroup").value;
     const people = gid ? groupMembers(gid).map((m) => m.user_id) : [me.id];
     $("expPaidBy").innerHTML = people.map((id) =>
       `<option value="${id}" ${id === me.id ? "selected" : ""}>${esc(nameOf(id))}</option>`).join("");
+    // Car picker: one car -> pre-selected; several -> must choose
+    // explicitly (a car, or "No car / general"); none -> general only.
+    const cars = expenseCarOptions(gid);
+    $("expCar").innerHTML =
+      (cars.length > 1 ? `<option value="__choose" selected>Choose a car…</option>` : "") +
+      cars.map((c) =>
+        `<option value="${c.id}" ${cars.length === 1 ? "selected" : ""}>${esc(c.label)}</option>`).join("") +
+      `<option value="" ${cars.length === 0 ? "selected" : ""}>No car / general</option>`;
   };
   $("expGroup").onchange = refreshPayers;
   refreshPayers();
+  document.querySelectorAll("[data-exp-filter]").forEach((b) => {
+    b.onclick = () => {
+      expenseCarFilter = b.dataset.expFilter === "__all" ? null : b.dataset.expFilter;
+      renderExpenses();
+    };
+  });
 
   $("expenseForm").onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
+    if (f.get("car_id") === "__choose") {
+      mainMsg("Choose which car this expense is for, or pick No car / general.", "error");
+      $("expCar").focus();
+      return;
+    }
     const { error } = await sb.from("expenses").insert({
       group_id: f.get("group_id") || null,
-      car_id: data.cars[0] ? data.cars[0].id : null,
+      car_id: f.get("car_id") || null,
       paid_by: f.get("paid_by"),          // attribution: who PAID
       created_by: me.id,                    // who logged it (audit only)
       category: f.get("category"),

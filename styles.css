@@ -400,3 +400,12 @@ input[type="file"]{padding:12px 14px;background:#fdf6e3}
   font-size:15px}
 .next-car-line strong{color:var(--emerald)}
 .linkCarForm{margin-top:12px}
+
+/* expense car filter chips */
+.chip-row{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.chip-btn{padding:8px 14px;border-radius:999px;border:1.5px solid var(--line);
+  background:#fff;color:var(--ink);font-weight:650;font-size:13.5px;cursor:pointer;
+  transition:background .2s,color .2s,border-color .2s,transform .18s var(--ease)}
+.chip-btn:active{transform:scale(.96)}
+.chip-btn.active{background:linear-gradient(135deg,var(--emerald-bright),var(--deep));
+  border-color:transparent;color:#fff;box-shadow:0 10px 22px -12px rgba(6,48,43,.8)}
