@@ -7,12 +7,12 @@
 ## What Karvault does
 
 ### Your account
-- Register with your name, email and password, confirm your email from the link sent to you, then log in — registering at least one car at sign-up is mandatory (your car details are saved while you confirm).
+- Register with your name, email and password, confirm your email from the link sent to you, then log in. Adding a car at sign-up is optional: people without a car, including non-drivers, can join groups as passengers and add a car later if needed. If car details are provided at sign-up, they are saved while email confirmation is pending.
 - The app checks your email as you type, so you know straight away whether an account already exists.
 - Forgot password flow by email if you ever get locked out.
 
 ### Your car (private to you)
-- Car details: make, model, registration and year. You can add more cars later.
+- Car details are optional. Add make, model, registration and year at sign-up or later from **My car**; you can add more cars later.
 - Important dates with warnings before they are due: **NCT, motor tax, insurance and service**.
 - Documents stored with your car, such as insurance certificates, NCT records and service receipts.
 - Your personal driving stats and expenses, with monthly totals.
@@ -30,7 +30,7 @@ per due date.
 - Group owners can delete a group; members can leave.
 
 ### Shared trips, whose car next and who drives next
-- Each member can add their own car to the group (Groups tab). Fellow members see its make, model and registration; due dates and documents stay private.
+- Each member who has a car can add it to the group (Groups tab). Fellow members see its make, model and registration; due dates and documents stay private. Members without a linked car are not in the car rotation and travel as passengers.
 - Log shared trips: which car was used, who drove, who came along, where you went, distance and a note.
 - Usage counts per person and per car, with last-used dates.
 - A fair **"Next car"** pick among the cars whose owners are going — the car used fewest times (then longest ago) goes next. Perfect when three people each have a car and you take one car together.
@@ -49,7 +49,7 @@ per due date.
 
 ## Who it is for
 
-- Housemates sharing one car
+- Housemates sharing one car, including housemates without a car or who do not drive
 - Families with a shared family car
 - Friends or colleagues who carpool or take turns driving
 - Anyone who wants NCT, tax, insurance and service dates, documents and car costs organised in one place

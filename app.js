@@ -146,7 +146,7 @@ async function boot() {
     history.replaceState(null, "", location.pathname + location.search);
     showLanding();
     switchAuthTab(true);
-    setMsg($("authMsg"), "Email confirmed — now log in. Your car will be registered then.", "ok");
+    setMsg($("authMsg"), "Email confirmed — now log in.", "ok");
   } else showLanding();
 
   sb.auth.onAuthStateChange(async (event, session) => {
@@ -255,6 +255,11 @@ function showConfirmScreen(email) {
   $("resetForm").classList.add("hidden");
   pendingConfirmEmail = email || "";
   $("confirmEmailAddr").textContent = pendingConfirmEmail;
+  let pending = null;
+  try { pending = JSON.parse(localStorage.getItem("carCrewPending") || "null"); } catch (e) {}
+  $("confirmCarNote").textContent = pending && pending.car
+    ? "Your optional car details are saved and will be added when you first log in."
+    : "No car is needed to use KarVault.";
   $("confirmScreen").classList.remove("hidden");
   setMsg($("authMsg"), "");
   $("authScreen").scrollIntoView({ behavior: "smooth" });
@@ -300,15 +305,18 @@ async function onLogin(e) {
 async function onRegister(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  const pending = {
-    name: f.get("name").trim(),
-    car: { make: f.get("car_make").trim(), model: f.get("car_model").trim(),
+  const car = { make: f.get("car_make").trim(), model: f.get("car_model").trim(),
            reg: f.get("car_reg").trim().toUpperCase(),
-           year: f.get("car_year") ? Number(f.get("car_year")) : null }
-  };
-  if (!pending.car.make || !pending.car.model || !pending.car.reg)
-    return setMsg($("authMsg"), "Registering at least one car is required.", "error");
-  // Kept locally so the car is still registered if email confirmation
+           year: f.get("car_year") ? Number(f.get("car_year")) : null };
+  const carStarted = Boolean(car.make || car.model || car.reg || car.year);
+  if (carStarted && (!car.make || !car.model || !car.reg))
+    return setMsg($("authMsg"),
+      "Car details are optional — either leave them blank, or add make, model and registration.",
+      "error");
+  if (car.year !== null && (!Number.isInteger(car.year) || car.year < 1950 || car.year > 2100))
+    return setMsg($("authMsg"), "Enter a valid car year, or leave it blank.", "error");
+  const pending = { name: f.get("name").trim(), car: carStarted ? car : null };
+  // Kept locally so the optional car is still added if email confirmation
   // means the first real session only starts at first login.
   localStorage.setItem("carCrewPending", JSON.stringify(pending));
   const email = f.get("email").trim();
@@ -316,8 +324,8 @@ async function onRegister(e) {
 
   const { data, error } = await sb.auth.signUp({
     email, password: f.get("password"),
-    // pending_car rides in user metadata so the mandatory car is still
-    // registered even if the confirmation link is opened on another
+    // pending_car rides in user metadata so an optional car provided at
+    // sign-up is still added even if the confirmation link is opened on another
     // device/browser where localStorage has nothing.
     options: { data: { name: pending.name, pending_car: pending.car },
       emailRedirectTo: "https://karvault.online/" } });
@@ -336,7 +344,7 @@ async function onRegister(e) {
   }
 }
 
-/* Make sure profile + at least one car exist for this account. */
+/* Make sure the profile exists; add the optional sign-up car if one was provided. */
 async function ensureProfileAndCar() {
   const { data: existing } = await sb.from("profiles")
     .select("*").eq("id", me.id).maybeSingle();
@@ -361,23 +369,29 @@ async function ensureProfileAndCar() {
     if (updated) profile = updated;
   }
   const { data: cars } = await sb.from("cars").select("id").eq("owner_id", me.id);
-  if ((!cars || cars.length === 0) && pending && pending.car) {
+  let carAdded = false;
+  const pendingCar = pending && pending.car;
+  if ((!cars || cars.length === 0) && pendingCar &&
+      pendingCar.make && pendingCar.model && pendingCar.reg) {
     const { error } = await sb.from("cars")
-      .insert({ owner_id: me.id, ...pending.car });
+      .insert({ owner_id: me.id, ...pendingCar });
     if (error) throw error;
+    carAdded = true;
   }
   if (pending) localStorage.removeItem("carCrewPending");
   localStorage.removeItem("karvaultPendingConfirmEmail");
   // Clear the metadata copy so a deleted car is never resurrected later.
   if (me.user_metadata && me.user_metadata.pending_car)
     sb.auth.updateUser({ data: { pending_car: null } }).catch(() => {});
+  return carAdded;
 }
 
 async function enterApp(user) {
   me = user;
   showSplash(); // clean loading state until account + data are ready
+  let carAdded = false;
   try {
-    await ensureProfileAndCar();
+    carAdded = await ensureProfileAndCar();
     await loadAll();
   } catch (err) {
     showLanding();
@@ -394,7 +408,8 @@ async function enterApp(user) {
   renderAll();
   if (justConfirmed) {
     justConfirmed = false;
-    mainMsg("Email confirmed — welcome to KarVault. Your car is registered.", "ok");
+    mainMsg("Email confirmed — welcome to KarVault." +
+      (carAdded ? " Your car has been added." : ""), "ok");
   }
   let savedView = null;
   try { savedView = localStorage.getItem("karvaultLastView"); } catch (e) {}
@@ -624,7 +639,7 @@ function renderHome() {
         return `<div class="row"><div><strong>${DATE_KINDS[d.kind]}</strong>
           <div class="sub">${car ? esc(car.make + " " + car.model) : ""} · ${fmtDate(d.due_date)}</div></div>
           ${dueBadge(d.due_date)}</div>`;
-      }).join("") : `<p class="empty">No dates saved yet — add your NCT, tax, insurance and service dates in the My car tab.</p>`}
+      }).join("") : `<p class="empty">${data.cars.length ? "No dates saved yet — add your NCT, tax, insurance and service dates in the My car tab." : "No car added — that is fine. You can still join groups as a passenger, or add a car later in My car."}</p>`}
     </div>`;
 }
 
@@ -750,7 +765,7 @@ function renderTrips() {
         ? `<span class="next-driver">Next car: ${esc(ownerCarLabel(nextCar))}</span> ` +
           `<span class="muted">(used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"}` +
           `${nextCar.last ? ", last " + fmtDate(nextCar.last) : ", never used yet"})</span><br>`
-        : `<span class="muted">No cars linked to this group yet — add yours in the Groups tab.</span><br>`) +
+        : `<span class="muted">No cars linked to this group yet — members with a car can add it in the Groups tab. Members without one ride as passengers.</span><br>`) +
         `<span class="next-driver">${esc(nameOf(next.id))}</span> drives next ` +
         `<span class="muted">(driven ${next.count} shared trip${next.count === 1 ? "" : "s"} in this group)</span>`;
       mainMsg("");
@@ -828,14 +843,14 @@ function renderCar() {
     </div>`).join("");
 
   $("view-car").innerHTML = `
-    ${carBlocks || `<div class="card"><p class="empty">No car on your account yet — add one below.</p></div>`}
-    <div class="card"><h2>Add another car</h2>
+    ${carBlocks || `<div class="card"><span class="eyebrow">My car</span><h2>Add your car</h2><p class="empty">No car on your account — that is completely fine. You can use groups, trips and expenses as a passenger. Add a car below whenever you are ready.</p></div>`}
+    <div class="card"><h2>${data.cars.length ? "Add another car" : "Add your car"}</h2>
       <form id="carForm">
         <label>Make <input name="make" required></label>
         <label>Model <input name="model" required></label>
         <label>Registration <input name="reg" required></label>
         <label>Year (optional) <input name="year" type="number" min="1950" max="2100"></label>
-        <button class="primary" type="submit">Add car</button>
+        <button class="primary" type="submit">${data.cars.length ? "Add car" : "Add your car"}</button>
       </form>
     </div>
     <div class="card"><h2>My documents</h2>
@@ -1061,11 +1076,11 @@ function groupCarsBlock(g) {
       <button class="primary" type="submit">Add my car</button>
     </form>` : "";
   const noCarYet = membersWithoutCar(g);
-  return `${rows || `<p class="empty">No cars linked yet. Each person adds their own car here, then KarVault decides whose car is next.</p>`}
+  return `${rows || `<p class="empty">No cars linked yet. Members who have a car can add it here; members without one are passengers and are not in the car rotation.</p>`}
     ${nextCar ? `<p class="next-car-line">Next car: <strong>${esc(ownerCarLabel(nextCar))}</strong>
       <span class="muted">(used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"}${nextCar.last
         ? ", last " + fmtDate(nextCar.last) : ", never used yet"})</span></p>` : ""}
-    ${noCarYet ? `<p class="muted small">Still to add a car: ${esc(noCarYet)}</p>` : ""}
+    ${noCarYet ? `<p class="muted small">Not in the car rotation (passenger${noCarYet.includes(",") ? "s" : ""}): ${esc(noCarYet)}</p>` : ""}
     ${addForm}`;
 }
 
@@ -1083,7 +1098,7 @@ function renderGroups() {
       <span class="eyebrow">Group</span>
       <h2>${esc(g.name)}</h2>
       <p class="muted small">Invite link — send this to the people you drive with.
-        They create their own account (with their car), then they’re in.</p>
+        They create their own account — a car is optional — then they’re in.</p>
       <p class="invite">${esc(inviteLink(g.invite_code))}</p>
       <p>Join code: <strong class="join-code">${esc(g.invite_code)}</strong></p>
       <button class="small-btn" data-copy="${esc(inviteLink(g.invite_code))}" type="button">Copy invite link</button>
