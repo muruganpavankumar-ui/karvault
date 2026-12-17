@@ -166,12 +166,46 @@ input[type="file"]{padding:12px 14px;background:#fdf6e3}
 .forgot-head h3{margin:0 0 6px;font-size:20px}
 .forgot-head p{margin:0}
 
-/* messages */
+/* Inline messages: register-email hint + pending-email banner only.
+   All status messages float as toasts (below), out of the page flow. */
 .msg{min-height:1.2em;font-weight:650}
 .msg:not(:empty){padding:12px 15px;border-radius:15px;margin-top:14px;font-size:14.5px}
 .msg.error{color:var(--red);background:var(--red-soft)}
 .msg.ok{color:var(--deep);background:var(--mint)}
-#mainMsg:not(:empty){margin:0 0 16px}
+
+/* ---------- Floating toast messages (solid — no blur) ---------- */
+.toast-stack{
+  position:fixed;z-index:60;left:12px;right:12px;
+  bottom:calc(98px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:10px;align-items:center;
+  pointer-events:none;
+}
+.toast{
+  pointer-events:auto;width:min(560px,100%);
+  display:flex;align-items:flex-start;gap:10px;
+  padding:14px 16px;border-radius:18px;
+  background:#fffaf0;color:var(--ink);
+  border:1px solid rgba(224,168,60,.55);border-left:6px solid var(--gold);
+  box-shadow:0 22px 48px -16px rgba(90,64,20,.50),0 4px 14px rgba(4,33,30,.14);
+  font-weight:650;font-size:14.5px;line-height:1.45;
+  animation:toast-in .28s var(--ease) both;
+}
+.toast.ok{background:#e7f2e4;border-color:rgba(10,107,79,.35);border-left-color:var(--emerald);color:var(--deep)}
+.toast.error{background:#fdecec;border-color:rgba(192,39,45,.30);border-left-color:var(--red);color:#7a171c}
+.toast-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.toast-close{
+  flex:none;width:30px;height:30px;margin:-4px -6px -4px 0;
+  border:none;border-radius:50%;background:rgba(38,49,43,.08);
+  color:inherit;font-size:18px;line-height:1;cursor:pointer;
+  display:grid;place-items:center;padding:0;
+}
+.toast-close:active{transform:scale(.92)}
+@keyframes toast-in{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+@media (min-width:900px){
+  /* Desktop: bottom-right, clear of the centred nav pill */
+  .toast-stack{left:auto;right:24px;bottom:96px;align-items:flex-end}
+  .toast{width:min(420px,calc(100vw - 48px))}
+}
 
 /* ---------- Dashboard / stats ---------- */
 .dash-hero{color:#fff;border:none;overflow:hidden;

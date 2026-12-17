@@ -32,51 +32,88 @@ let justConfirmed = false;    // landed here from a confirmation link
 let expenseCarFilter = null;  // null = all, "" = general, else car id
 const VIEWS = ["home", "trips", "car", "expenses", "groups", "account"];
 
-/* Status messages are toasts, not permanent banners: every message
-   auto-dismisses after 4 seconds and clears on any tab switch, so a
-   "Document deleted." can never follow you to another view. */
+/* Status messages float as toasts above the bottom nav — they never
+   sit in the page flow, never scroll the page, auto-dismiss after
+   4 seconds, and clear on any tab switch, so a "Document deleted."
+   can never follow you to another view or push content around.
+   Auth messages with Log in / Register / Resend actions also float,
+   but stay until tapped or dismissed. The register email hint is
+   the one inline exception: it is live form guidance, not a status. */
 const MSG_TIMEOUT_MS = 4000;
-function clearMsg(el) {
-  if (!el) return;
-  if (el._msgTimer) { clearTimeout(el._msgTimer); el._msgTimer = null; }
-  el.textContent = "";
-  el.innerHTML = "";
-  el.className = "msg";
+function dismissToast(toast) {
+  if (!toast) return;
+  if (toast._msgTimer) { clearTimeout(toast._msgTimer); toast._msgTimer = null; }
+  toast.remove();
 }
 function clearAllMsgs() {
-  ["mainMsg", "nameMsg", "emailMsg", "passwordMsg", "authMsg"]
-    .forEach((id) => clearMsg($(id)));
+  document.querySelectorAll("#toastStack .toast").forEach(dismissToast);
 }
-function armMsgTimer(el) {
-  if (el._msgTimer) clearTimeout(el._msgTimer);
-  el._msgTimer = setTimeout(() => clearMsg(el), MSG_TIMEOUT_MS);
+function clearMsgsFrom(source) {
+  document.querySelectorAll("#toastStack .toast").forEach((t) => {
+    if (t.dataset.source === source) dismissToast(t);
+  });
+}
+function showToast(content, kind, opts) {
+  const stack = $("toastStack");
+  if (!stack || !content) return null;
+  opts = opts || {};
+  // One toast per source: a newer message replaces the older one.
+  if (opts.source) clearMsgsFrom(opts.source);
+  // Never stack more than three.
+  while (stack.children.length >= 3) dismissToast(stack.firstElementChild);
+  const toast = document.createElement("div");
+  toast.className = "toast" + (kind ? " " + kind : "");
+  toast.setAttribute("role", kind === "error" ? "alert" : "status");
+  if (opts.source) toast.dataset.source = opts.source;
+  const text = document.createElement("span");
+  text.className = "toast-text";
+  if (opts.html) text.innerHTML = content; else text.textContent = content;
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "toast-close";
+  close.setAttribute("aria-label", "Dismiss message");
+  close.textContent = "\u00d7";
+  close.onclick = () => dismissToast(toast);
+  toast.append(text, close);
+  stack.appendChild(toast);
+  if (!opts.sticky)
+    toast._msgTimer = setTimeout(() => dismissToast(toast), MSG_TIMEOUT_MS);
+  return toast;
 }
 function setMsg(el, text, kind) {
-  if (!el) return;
-  if (el._msgTimer) { clearTimeout(el._msgTimer); el._msgTimer = null; }
-  el.textContent = text || "";
-  el.className = "msg" + (kind ? " " + kind : "");
-  if (text) armMsgTimer(el);
+  // Inline register-email hint: live guidance beside the field.
+  if (el && el.id === "registerEmailHint") {
+    el.textContent = text || "";
+    el.className = "msg small" + (kind ? " " + kind : "");
+    return;
+  }
+  const source = (el && el.id) || "mainMsg";
+  if (!text) { clearMsgsFrom(source); return; }
+  showToast(text, kind, { source });
 }
 const mainMsg = (t, k) => setMsg($("mainMsg"), t, k);
 
 /* Auth message with clickable Log in / Register / Forgot password actions.
-   Used for hint AND submit-error messages so neither is plain text. */
+   Floats like every toast, but stays until an action or the close
+   button is tapped — no auto-dismiss while it needs a decision. */
 function setAuthMsg(html, kind, email) {
-  const el = $("authMsg");
-  if (el._msgTimer) { clearTimeout(el._msgTimer); el._msgTimer = null; }
-  el.innerHTML = html || "";
-  el.className = "msg" + (kind ? " " + kind : "");
-  wireAuthActions(el, email);
-  // Messages with Log in / Register / Resend actions stay until tapped
-  // or replaced; plain status messages dismiss like every other toast.
-  if (html && !html.includes("data-act")) armMsgTimer(el);
+  if (!html) { clearMsgsFrom("authMsg"); return; }
+  const toast = showToast(html, kind,
+    { html: true, sticky: html.includes("data-act"), source: "authMsg" });
+  if (toast) wireAuthActions(toast, email);
 }
 function wireAuthActions(el, email) {
   el.querySelectorAll("button[data-act]").forEach((b) => {
     b.onclick = () => {
-      if (b.dataset.act === "forgot") { showForgotForm(); return; }
-      if (b.dataset.act === "resend") { resendConfirmation(email); return; }
+      const toast = b.closest(".toast");
+      if (b.dataset.act === "forgot") {
+        if (toast) dismissToast(toast);
+        showForgotForm(); return;
+      }
+      if (b.dataset.act === "resend") {
+        if (toast) dismissToast(toast);
+        resendConfirmation(email); return;
+      }
       const target = b.dataset.act === "register" ? "registerForm" : "loginForm";
       switchAuthTab(b.dataset.act !== "register");
       if (email) {
@@ -84,6 +121,7 @@ function wireAuthActions(el, email) {
         em.value = email;
         em.dispatchEvent(new Event("input", { bubbles: true }));
       }
+      if (toast) dismissToast(toast);
       document.querySelector("#" + target + ' input[name="password"]').focus();
     };
   });
@@ -619,6 +657,7 @@ const avatar = (name) =>
 /* -------------------------------------------------------------- rendering */
 function showView(view) {
   clearAllMsgs();
+  const tabChanged = view !== currentView;
   currentView = view;
   try { localStorage.setItem("karvaultLastView", view); } catch (e) {}
   VIEWS.forEach((v) => {
@@ -630,11 +669,15 @@ function showView(view) {
   });
   document.querySelectorAll("#bottomNav button").forEach((b) =>
     b.classList.toggle("active", b.dataset.view === view));
-  const activeEl = $("view-" + view);
-  activeEl.classList.remove("view-enter");
-  void activeEl.offsetWidth;
-  activeEl.classList.add("view-enter");
-  window.scrollTo(0, 0);
+  if (tabChanged) {
+    const activeEl = $("view-" + view);
+    activeEl.classList.remove("view-enter");
+    void activeEl.offsetWidth;
+    activeEl.classList.add("view-enter");
+  }
+  // Top of page only when the user actually changes tab. A refresh
+  // after an action (and its toast) must not move the page at all.
+  if (tabChanged) window.scrollTo(0, 0);
   // Force a repaint so iOS Safari cannot leave the previous tab's
   // cards ghosted over the new tab.
   requestAnimationFrame(() => { void document.body.offsetHeight; });
@@ -1374,7 +1417,6 @@ function renderAccount() {
         <label>Your name <input name="name" autocomplete="name" maxlength="60" value="${esc(profile.name)}" required></label>
         <button class="primary" type="submit">Save name</button>
       </form>
-      <p id="nameMsg" class="msg" role="status"></p>
     </div>
 
     <div class="card"><h2>Email address</h2>
@@ -1383,7 +1425,6 @@ function renderAccount() {
         <label>New email <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
         <button class="primary" type="submit">Change email</button>
       </form>
-      <p id="emailMsg" class="msg" role="status"></p>
     </div>
 
     <div class="card"><h2>Password</h2>
@@ -1394,7 +1435,6 @@ function renderAccount() {
         <label>Repeat new password <input name="password2" type="password" autocomplete="new-password" minlength="6" required></label>
         <button class="primary" type="submit">Change password</button>
       </form>
-      <p id="passwordMsg" class="msg" role="status"></p>
     </div>`;
 
   const busy = (form, on) => {
