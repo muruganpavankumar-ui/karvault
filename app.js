@@ -31,6 +31,10 @@ let pendingConfirmEmail = ""; // email awaiting confirmation (resend target)
 let justConfirmed = false;    // landed here from a confirmation link
 let expenseCarFilter = null;  // null = all, "" = general, else car id
 let pendingJoinCode = "";     // invite-link code awaiting car/driver choices
+let appEntered = false;       // true once the app (not splash/auth) is shown
+let loadChain = Promise.resolve(); // serialises data loads (no races)
+let tabRefreshPromise = null; // in-flight tab-change refresh, if any
+let tabRefreshQueued = false; // another tab change arrived mid-refresh
 const VIEWS = ["home", "trips", "car", "expenses", "groups", "account"];
 
 /* Status messages float as toasts above the bottom nav — they never
@@ -478,9 +482,10 @@ async function enterApp(user) {
   let savedView = null;
   try { savedView = localStorage.getItem("karvaultLastView"); } catch (e) {}
   const validViews = VIEWS;
+  // Data was just loaded above — no tab-change refetch for this one.
   showView(joinCode ? "groups"
     : validViews.includes(savedView) ? savedView
-    : data.groups.length ? "home" : "groups");
+    : data.groups.length ? "home" : "groups", { skipRefresh: true });
   if (justConfirmed) {
     justConfirmed = false;
     mainMsg("Email confirmed — welcome to KarVault." +
@@ -496,6 +501,7 @@ async function enterApp(user) {
   $("accountBtn").classList.remove("hidden");
   $("accountAvatar").textContent =
     String(profile.name || "?").trim().charAt(0).toUpperCase() || "?";
+  appEntered = true;
 }
 
 /* ------------------------------------------------------------------ data */
@@ -670,7 +676,7 @@ const avatar = (name) =>
   `<span class="avatar" aria-hidden="true">${esc(String(name || "?").trim().charAt(0).toUpperCase() || "?")}</span>`;
 
 /* -------------------------------------------------------------- rendering */
-function showView(view) {
+function showView(view, opts) {
   clearAllMsgs();
   const tabChanged = view !== currentView;
   currentView = view;
@@ -696,6 +702,162 @@ function showView(view) {
   // Force a repaint so iOS Safari cannot leave the previous tab's
   // cards ghosted over the new tab.
   requestAnimationFrame(() => { void document.body.offsetHeight; });
+  // Switching tabs refetches in the background and re-renders the
+  // tab you landed on, so changes made on another device (or by a
+  // group member) appear without a page refresh. The current data
+  // shows instantly; fresh data swaps in when it arrives. No splash,
+  // no extra scroll. Callers that have just loaded data themselves
+  // (initial entry, refresh() after an action) pass skipRefresh.
+  if (tabChanged && appEntered && !(opts && opts.skipRefresh))
+    refreshViewData();
+}
+
+/* Serialise every data load through one chain, so a tab-change
+   refetch can never race an action's refresh() and overwrite
+   post-action data with a pre-action snapshot (or vice versa). */
+function queueLoad(task) {
+  const run = loadChain.then(task, task);
+  loadChain = run.catch(() => {});
+  return run;
+}
+
+/* Background refetch for a tab change. Rapid tab tapping coalesces:
+   one fetch in flight, at most one more queued behind it — never a
+   fetch per tap. Renders whichever tab is current when data lands. */
+function refreshViewData() {
+  if (tabRefreshPromise) { tabRefreshQueued = true; return tabRefreshPromise; }
+  tabRefreshPromise = queueLoad(async () => {
+    do {
+      tabRefreshQueued = false;
+      try {
+        // Keep the account tab honest too: name/email may have
+        // changed on another device since login.
+        const { data: freshProfile } = await sb.from("profiles")
+          .select("*").eq("id", me.id).maybeSingle();
+        if (freshProfile) {
+          profile = freshProfile;
+          $("accountAvatar").textContent =
+            String(profile.name || "?").trim().charAt(0).toUpperCase() || "?";
+        }
+        await loadAll();
+        renderViewPreservingForm(currentView);
+      } catch (err) {
+        // Keep showing the last loaded data; say so plainly.
+        mainMsg("Could not refresh: " + err.message, "error");
+      }
+    } while (tabRefreshQueued);
+  }).finally(() => { tabRefreshPromise = null; });
+  return tabRefreshPromise;
+}
+
+const VIEW_RENDERERS = {
+  home: () => renderHome(),
+  trips: () => renderTrips(),
+  car: () => renderCar(),
+  expenses: () => renderExpenses(),
+  groups: () => renderGroups(),
+  account: () => renderAccount()
+};
+
+/* Re-render one view from fresh data without wiping anything the
+   user has typed but not saved yet. Only controls changed from
+   their rendered default are snapshotted, so untouched fields
+   (e.g. your display name) still pick up fresh values. */
+function renderViewPreservingForm(view) {
+  const viewEl = $("view-" + view);
+  const snapshot = snapshotFormState(viewEl);
+  VIEW_RENDERERS[view]();
+  restoreFormState(viewEl, snapshot);
+}
+
+function controlKey(el) {
+  const form = el.closest ? el.closest("form") : null;
+  const formKey = form
+    ? (form.id || form.className + "|" + (form.dataset.group || "") +
+       "|" + (form.dataset.car || "") + "|" + (form.dataset.kind || ""))
+    : "";
+  const name = el.name || el.id;
+  if (!name) return null;
+  return formKey + "::" + name +
+    (el.type === "checkbox" || el.type === "radio" ? "::" + el.value : "");
+}
+
+function snapshotFormState(viewEl) {
+  const saved = new Map();
+  if (!viewEl) return saved;
+  viewEl.querySelectorAll("input, select, textarea").forEach((el) => {
+    if (el.type === "hidden" || el.type === "submit" || el.type === "button")
+      return;
+    const key = controlKey(el);
+    if (!key) return;
+    if (el.type === "file") {
+      // A chosen file cannot be restored by value; keep the node.
+      if (el.files && el.files.length) saved.set(key, { type: "file", el });
+    } else if (el.type === "checkbox" || el.type === "radio") {
+      if (el.checked !== el.defaultChecked)
+        saved.set(key, { type: el.type, checked: el.checked });
+    } else if (el.tagName === "SELECT") {
+      const def = [...el.options].find((o) => o.defaultSelected) || el.options[0];
+      if (el.value !== (def ? def.value : ""))
+        saved.set(key, { type: "select", value: el.value });
+    } else if (el.value !== el.defaultValue) {
+      saved.set(key, { type: "value", value: el.value });
+    }
+  });
+  // An open car-date edit form stays open across the refresh.
+  const openDate = viewEl.querySelector(".dateForm:not(.hidden)");
+  if (openDate)
+    saved.set("__openDateForm", { type: "openDate",
+      car: openDate.dataset.car, kind: openDate.dataset.kind });
+  // A computed "whose car next" answer stays on screen.
+  const nextResult = viewEl.querySelector("#nextResult");
+  if (nextResult && nextResult.innerHTML)
+    saved.set("__nextResult", { type: "html", html: nextResult.innerHTML });
+  return saved;
+}
+
+function restoreFormState(viewEl, saved) {
+  if (!viewEl || !saved.size) return;
+  const controls = new Map();
+  viewEl.querySelectorAll("input, select, textarea").forEach((el) => {
+    const key = controlKey(el);
+    if (key && !controls.has(key)) controls.set(key, el);
+  });
+  const apply = (key, state) => {
+    const el = controls.get(key);
+    if (!el) return;
+    if (state.type === "file") { el.replaceWith(state.el); return; }
+    if (state.type === "checkbox" || state.type === "radio") {
+      el.checked = state.checked; return;
+    }
+    if (state.type === "select") {
+      // Only restore a choice that still exists in the fresh data.
+      if ([...el.options].some((o) => o.value === state.value))
+        el.value = state.value;
+      return;
+    }
+    if (state.type === "value") el.value = state.value;
+  };
+  // Selects that rebuild dependent fields (group pickers) go first,
+  // firing their change handler, then everything else lands on top.
+  const drivers = ["tripForm::group_id", "expenseForm::group_id", "::nextGroup"];
+  for (const key of drivers) {
+    if (!saved.has(key)) continue;
+    apply(key, saved.get(key));
+    const el = controls.get(key);
+    if (el) el.dispatchEvent(new Event("change", { bubbles: true }));
+    saved.delete(key);
+  }
+  saved.forEach((state, key) => {
+    if (state.type === "openDate") {
+      const form = viewEl.querySelector(
+        '.dateForm[data-car="' + state.car + '"][data-kind="' + state.kind + '"]');
+      if (form) form.classList.remove("hidden");
+    } else if (state.type === "html") {
+      const el = viewEl.querySelector("#nextResult");
+      if (el) el.innerHTML = state.html;
+    } else apply(key, state);
+  });
 }
 
 function renderAll() {
@@ -1647,10 +1809,15 @@ function renderAccount() {
 }
 
 async function refresh(message, view) {
-  await loadAll();
-  renderAll();
-  showView(view || currentView);
-  if (message) mainMsg(message, "ok");
+  // Same serial queue as tab-change refetches: this load always runs
+  // after any in-flight one, so it sees the just-saved change.
+  await queueLoad(async () => {
+    await loadAll();
+    renderAll();
+    // Data is already fresh — showView must not refetch again.
+    showView(view || currentView, { skipRefresh: true });
+    if (message) mainMsg(message, "ok");
+  });
 }
 
 boot();
