@@ -227,3 +227,12 @@ button.primary:active,button.primary:hover{background:#0f766e}
 /* All date inputs: no overflow, left aligned (iOS) */
 input[type="date"]{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;text-align:left;-webkit-appearance:none;appearance:none}
 input[type="date"]::-webkit-date-and-time-value{text-align:left}
+
+/* ---------- Tab switching: no ghost/overlap (2026-12-17) ----------
+   iOS Safari can leave previous-tab cards painted over the new tab when
+   fixed/sticky bars use backdrop-filter and content height changes.
+   Use solid bars, explicit view display, and an opaque view background. */
+.topbar{background:#f4f6f5;backdrop-filter:none;-webkit-backdrop-filter:none}
+.bottomnav{background:#fff;backdrop-filter:none;-webkit-backdrop-filter:none}
+#mainScreen .view{display:block;background:var(--bg);min-height:60vh}
+#mainScreen .view.hidden{display:none!important}

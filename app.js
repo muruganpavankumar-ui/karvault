@@ -357,11 +357,19 @@ const fmtDate = (d) => new Date(d + "T00:00:00")
 /* -------------------------------------------------------------- rendering */
 function showView(view) {
   currentView = view;
-  ["home", "trips", "car", "expenses", "groups"].forEach((v) =>
-    $("view-" + v).classList.toggle("hidden", v !== view));
+  ["home", "trips", "car", "expenses", "groups"].forEach((v) => {
+    const el = $("view-" + v);
+    const active = v === view;
+    el.classList.toggle("hidden", !active);
+    el.style.display = active ? "block" : "none";
+    el.setAttribute("aria-hidden", String(!active));
+  });
   document.querySelectorAll("#bottomNav button").forEach((b) =>
     b.classList.toggle("active", b.dataset.view === view));
   window.scrollTo(0, 0);
+  // Force a repaint so iOS Safari cannot leave the previous tab's
+  // cards ghosted over the new tab.
+  requestAnimationFrame(() => { void document.body.offsetHeight; });
 }
 
 function renderAll() {
