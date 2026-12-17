@@ -13,7 +13,7 @@
   --ease:cubic-bezier(.22,.9,.28,1);
 }
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+html{-webkit-text-size-adjust:100%;scroll-behavior:auto}
 body{
   margin:0;min-height:100dvh;color:var(--ink);line-height:1.5;letter-spacing:-.01em;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -305,20 +305,21 @@ input[type="file"]{padding:12px 14px;background:#fdf6e3}
 
 /* ---------- Entrance animation ---------- */
 @keyframes rise{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
-#homeScreen>* ,#authScreen>* ,#mainScreen .view>*{animation:rise .55s var(--ease) both}
-#homeScreen>*:nth-child(2),#authScreen>*:nth-child(2),#mainScreen .view>*:nth-child(2){animation-delay:.07s}
-#homeScreen>*:nth-child(3),#mainScreen .view>*:nth-child(3){animation-delay:.14s}
-#homeScreen>*:nth-child(4),#mainScreen .view>*:nth-child(4){animation-delay:.21s}
-#mainScreen .view>*:nth-child(5){animation-delay:.28s}
-#mainScreen .view>*:nth-child(6){animation-delay:.35s}
-.view-enter>*{animation:rise .5s var(--ease) both}
+#homeScreen>*,#authScreen>*{animation:rise .55s var(--ease) both}
+#homeScreen>*:nth-child(2),#authScreen>*:nth-child(2){animation-delay:.07s}
+#homeScreen>*:nth-child(3){animation-delay:.14s}
+#homeScreen>*:nth-child(4){animation-delay:.21s}
+/* App tab views get NO entrance animation: staggered fade/translate
+   left the incoming tab transparent while iOS Safari still had the
+   previous tab painted, so old cards ghosted through (2026-12-17). */
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   html{scroll-behavior:auto}
 }
 
 /* Tab switching: no ghost/overlap (2026-12-17 fix, keep) */
-#mainScreen .view{display:block;min-height:60vh}
+#mainScreen .view{display:block;min-height:60vh;position:relative;
+  background:linear-gradient(180deg,#fdf6e3,#f7ecd2)}
 #mainScreen .view.hidden{display:none!important}
 
 /* ---------- Larger screens ---------- */

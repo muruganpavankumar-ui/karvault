@@ -35,6 +35,7 @@ let appEntered = false;       // true once the app (not splash/auth) is shown
 let loadChain = Promise.resolve(); // serialises data loads (no races)
 let tabRefreshPromise = null; // in-flight tab-change refresh, if any
 let tabRefreshQueued = false; // another tab change arrived mid-refresh
+let viewDataStamp = {};    // data snapshot each view was rendered from
 const VIEWS = ["home", "trips", "car", "expenses", "groups", "account"];
 
 /* Status messages float as toasts above the bottom nav — they never
@@ -681,27 +682,35 @@ function showView(view, opts) {
   const tabChanged = view !== currentView;
   currentView = view;
   try { localStorage.setItem("karvaultLastView", view); } catch (e) {}
+  // Hide every view first, then show exactly one. No entrance
+  // animation on tab views (see styles.css): the incoming tab is
+  // fully opaque in the same frame the outgoing one disappears,
+  // so iOS Safari has no transparent interval in which the
+  // previous tab can ghost through. Inline display is cleared
+  // for the active view so CSS controls block vs desktop grid.
   VIEWS.forEach((v) => {
     const el = $("view-" + v);
-    const active = v === view;
-    el.classList.toggle("hidden", !active);
-    el.style.display = active ? "block" : "none";
-    el.setAttribute("aria-hidden", String(!active));
+    el.classList.add("hidden");
+    el.style.display = "none";
+    el.setAttribute("aria-hidden", "true");
   });
+  const activeEl = $("view-" + view);
+  activeEl.classList.remove("hidden");
+  activeEl.style.display = "";
+  activeEl.setAttribute("aria-hidden", "false");
   document.querySelectorAll("#bottomNav button").forEach((b) =>
     b.classList.toggle("active", b.dataset.view === view));
+  // Top of page only when the user actually changes tab, and
+  // instantly — an animated scroll during the switch smears the
+  // old and new tabs together. A refresh after an action (and
+  // its toast) must not move the page at all.
   if (tabChanged) {
-    const activeEl = $("view-" + view);
-    activeEl.classList.remove("view-enter");
-    void activeEl.offsetWidth;
-    activeEl.classList.add("view-enter");
+    try { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); }
+    catch (e) { window.scrollTo(0, 0); }
   }
-  // Top of page only when the user actually changes tab. A refresh
-  // after an action (and its toast) must not move the page at all.
-  if (tabChanged) window.scrollTo(0, 0);
-  // Force a repaint so iOS Safari cannot leave the previous tab's
-  // cards ghosted over the new tab.
-  requestAnimationFrame(() => { void document.body.offsetHeight; });
+  // Synchronous layout flush before paint, so the one visible
+  // view is fully laid out in the frame it first appears.
+  void activeEl.offsetHeight;
   // Switching tabs refetches in the background and re-renders the
   // tab you landed on, so changes made on another device (or by a
   // group member) appear without a page refresh. The current data
@@ -740,7 +749,12 @@ function refreshViewData() {
             String(profile.name || "?").trim().charAt(0).toUpperCase() || "?";
         }
         await loadAll();
-        renderViewPreservingForm(currentView);
+        // Re-render only if the landed tab was not already rendered
+        // from this exact data (data may have landed while another
+        // tab was showing). Skipping the rebuild avoids the flash/
+        // duplicate of tearing the view down on every switch.
+        if (dataStamp() !== viewDataStamp[currentView])
+          renderViewPreservingForm(currentView);
       } catch (err) {
         // Keep showing the last loaded data; say so plainly.
         mainMsg("Could not refresh: " + err.message, "error");
@@ -763,11 +777,14 @@ const VIEW_RENDERERS = {
    user has typed but not saved yet. Only controls changed from
    their rendered default are snapshotted, so untouched fields
    (e.g. your display name) still pick up fresh values. */
+const dataStamp = () => JSON.stringify({ data, profile });
+
 function renderViewPreservingForm(view) {
   const viewEl = $("view-" + view);
   const snapshot = snapshotFormState(viewEl);
   VIEW_RENDERERS[view]();
   restoreFormState(viewEl, snapshot);
+  viewDataStamp[view] = dataStamp();
 }
 
 function controlKey(el) {
@@ -862,6 +879,8 @@ function restoreFormState(viewEl, saved) {
 
 function renderAll() {
   renderHome(); renderTrips(); renderCar(); renderExpenses(); renderGroups(); renderAccount();
+  const stamp = dataStamp();
+  VIEWS.forEach((v) => { viewDataStamp[v] = stamp; });
 }
 
 function myStats() {
