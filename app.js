@@ -1120,10 +1120,16 @@ function renderGroups() {
     <div class="card"><h2>Create a group</h2>
       <p class="muted small">For people who drive regularly together — your house,
         family, friends. You’ll get a shareable invite link straight away.</p>
-      <form id="groupForm">
+      ${data.cars.length ? `<form id="groupForm">
         <label>Group name <input name="name" required placeholder="e.g. House car"></label>
+        <label>Connect your car to this group
+          <select name="car_id" required>${data.cars.map((c) =>
+            `<option value="${c.id}">${esc(carLabel(c))}${c.reg ? " (" + esc(c.reg) + ")" : ""}</option>`).join("")}
+          </select></label>
+        <p class="muted small">The group creator connects a car. People who join later do not need a car.</p>
         <button class="primary" type="submit">Create group &amp; get invite link</button>
-      </form>
+      </form>` : `<p class="empty">To create a group, first add at least one car to your account. You can still join someone else’s group without a car.</p>
+        <button class="primary" type="button" data-goto-view="car">Add your car first</button>`}
     </div>
     <div class="card"><h2>Join a group</h2>
       <form id="joinForm">
@@ -1134,7 +1140,10 @@ function renderGroups() {
     </div>
     ${blocks}`;
 
-  $("groupForm").onsubmit = onCreateGroup;
+  if ($("groupForm")) $("groupForm").onsubmit = onCreateGroup;
+  document.querySelectorAll("[data-goto-view]").forEach((b) => {
+    b.onclick = () => showView(b.dataset.gotoView);
+  });
   $("joinForm").onsubmit = async (e) => {
     e.preventDefault();
     await joinGroup(new FormData(e.target).get("code"));
@@ -1202,7 +1211,16 @@ function makeInviteCode() {
 
 async function onCreateGroup(e) {
   e.preventDefault();
-  const name = new FormData(e.target).get("name").trim();
+  const f = new FormData(e.target);
+  const name = (f.get("name") || "").trim();
+  const carId = f.get("car_id") || "";
+  if (!data.cars.length) {
+    mainMsg("Add at least one car to your account before creating a group. You can still join a group without a car.", "error");
+    showView("car");
+    return;
+  }
+  if (!data.cars.some((c) => c.id === carId))
+    return mainMsg("Choose which of your cars to connect to this group.", "error");
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data: group, error } = await sb.from("groups")
       .insert({ name, owner_id: me.id, invite_code: makeInviteCode() })
@@ -1214,7 +1232,16 @@ async function onCreateGroup(e) {
     const { error: mErr } = await sb.from("group_members")
       .insert({ group_id: group.id, user_id: me.id, role: "owner" });
     if (mErr) return mainMsg(mErr.message, "error");
-    await refresh("Group created — share the invite link below. 🎉");
+    const { error: cErr } = await sb.from("group_cars")
+      .insert({ group_id: group.id, car_id: carId, owner_id: me.id });
+    if (cErr) {
+      // A group must start with the creator's car connected; roll back
+      // the just-created group rather than leaving it car-less.
+      await sb.from("groups").delete().eq("id", group.id);
+      return mainMsg("Group not created — your car could not be connected: " +
+        cErr.message, "error");
+    }
+    await refresh("Group created and your car is connected — share the invite link below. 🎉");
     showView("groups");
     return;
   }
