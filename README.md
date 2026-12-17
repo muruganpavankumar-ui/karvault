@@ -54,3 +54,19 @@ per due date.
 - Families with a shared family car
 - Friends or colleagues who carpool or take turns driving
 - Anyone who wants NCT, tax, insurance and service dates, documents and car costs organised in one place
+
+## QA — run before every change
+
+KarVault has an automated QA suite covering auth, cars/dates/documents,
+groups, trips/rotation, expenses and UI behaviour (`qa/`):
+
+```sh
+npm install   # once
+npm test      # before every push — exit 0 means all scenarios pass
+```
+
+**No KarVault code change is done until `npm test` passes.** This
+applies to Muse as well: run the suite before pushing or reporting
+any KarVault change complete, and add a test for every new feature or
+bug fix. CI (`.github/workflows/qa.yml`) runs the same suite on every
+push to `main`. See `qa/README.md` for the full coverage list.

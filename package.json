@@ -1,0 +1,1 @@
+{"description":"KarVault — shared-car trips, rotation, dates, documents and expenses. Static site + Supabase, no build step. package.json exists only for the QA suite.","devDependencies":{"jsdom":"^31.3.0"},"name":"karvault","private":true,"scripts":{"qa":"node qa/run.js","test":"node qa/run.js"},"version":"1.0.0"}
