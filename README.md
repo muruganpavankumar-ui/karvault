@@ -29,9 +29,11 @@ per due date.
 - When someone joins, their membership connects to their own account, so their trips and expenses are tracked properly.
 - Group owners can delete a group; members can leave.
 
-### Shared trips and who drives next
-- Log shared trips: who drove, who came along, where you went and the distance.
-- Usage counts per person, so everyone can see how often each person drives.
+### Shared trips, whose car next and who drives next
+- Each member can add their own car to the group (Groups tab). Fellow members see its make, model and registration; due dates and documents stay private.
+- Log shared trips: which car was used, who drove, who came along, where you went, distance and a note.
+- Usage counts per person and per car, with last-used dates.
+- A fair **"Next car"** pick among the cars whose owners are going — the car used fewest times (then longest ago) goes next. Perfect when three people each have a car and you take one car together.
 - A fair **"who drives next"** pick among the people going on the trip, based on who has driven least.
 
 ### Shared expenses

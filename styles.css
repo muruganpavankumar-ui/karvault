@@ -391,3 +391,12 @@ input[type="file"]{padding:12px 14px;background:#fdf6e3}
   .account-hero{gap:14px;padding:22px 18px}
   .avatar-lg{width:60px;height:60px;font-size:25px}
 }
+
+/* Group car rotation */
+.next-car-badge{background:linear-gradient(135deg,var(--gold),#d98a16);
+  color:#fff;margin-left:8px;vertical-align:2px}
+.next-car-line{margin:12px 0 4px;padding:12px 14px;border-radius:14px;
+  background:var(--gold-soft);border:1px solid var(--cream-deep);
+  font-size:15px}
+.next-car-line strong{color:var(--emerald)}
+.linkCarForm{margin-top:12px}
