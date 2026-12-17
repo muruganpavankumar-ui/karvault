@@ -59,8 +59,28 @@ const actBtn = (act, label) =>
   '<button type="button" class="linklike" data-act="' + act + '">' + label + "</button>";
 
 /* ------------------------------------------------------------ boot/auth */
+function showSplash() {
+  $("splashScreen").classList.remove("hidden");
+  $("homeScreen").classList.add("hidden");
+  $("authScreen").classList.add("hidden");
+  $("mainScreen").classList.add("hidden");
+}
+function hideSplash() { $("splashScreen").classList.add("hidden"); }
+function showLanding() {
+  hideSplash();
+  $("mainScreen").classList.add("hidden");
+  $("authScreen").classList.remove("hidden");
+  // Invite links go straight to log in / register, no landing page.
+  if (!new URLSearchParams(location.search).get("join"))
+    $("homeScreen").classList.remove("hidden");
+}
+
 async function boot() {
-  if (!configured) { $("setupScreen").classList.remove("hidden"); return; }
+  if (!configured) {
+    hideSplash();
+    $("setupScreen").classList.remove("hidden");
+    return;
+  }
   sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 
   document.querySelectorAll("[data-goto]").forEach((b) => {
@@ -69,8 +89,6 @@ async function boot() {
       $("authScreen").scrollIntoView({ behavior: "smooth" });
     };
   });
-  if (new URLSearchParams(location.search).get("join"))
-    $("homeScreen").classList.add("hidden");
   $("tabLogin").onclick = () => switchAuthTab(true);
   $("tabRegister").onclick = () => switchAuthTab(false);
   $("loginForm").onsubmit = onLogin;
@@ -80,7 +98,10 @@ async function boot() {
   $("forgotBackBtn").onclick = () => switchAuthTab(true);
   $("resetForm").onsubmit = onResetPassword;
   watchEmail("registerForm", "registerEmailHint", false);
-  $("logoutBtn").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  $("logoutBtn").onclick = async () => {
+    try { localStorage.removeItem("karvaultLastView"); } catch (e) {}
+    await sb.auth.signOut(); location.reload();
+  };
   document.querySelectorAll("#bottomNav button").forEach((b) => {
     b.onclick = () => showView(b.dataset.view);
   });
@@ -89,7 +110,7 @@ async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (recovering && session) showResetForm();
   else if (session) await enterApp(session.user);
-  else $("authScreen").classList.remove("hidden");
+  else showLanding();
 
   sb.auth.onAuthStateChange(async (event, session) => {
     if (event === "PASSWORD_RECOVERY") { showResetForm(); return; }
@@ -128,6 +149,9 @@ function watchEmail(formId, hintId, isLogin) {
 }
 
 function showResetForm() {
+  hideSplash();
+  $("homeScreen").classList.add("hidden");
+  $("mainScreen").classList.add("hidden");
   $("authScreen").classList.remove("hidden");
   $("loginForm").classList.add("hidden");
   $("registerForm").classList.add("hidden");
@@ -243,18 +267,14 @@ async function ensureProfileAndCar() {
 
 async function enterApp(user) {
   me = user;
+  showSplash(); // clean loading state until account + data are ready
   try {
     await ensureProfileAndCar();
     await loadAll();
   } catch (err) {
-    $("authScreen").classList.remove("hidden");
+    showLanding();
     return setMsg($("authMsg"), "Could not load your account: " + err.message, "error");
   }
-  $("authScreen").classList.add("hidden");
-  $("homeScreen").classList.add("hidden");
-  $("mainScreen").classList.remove("hidden");
-  $("bottomNav").classList.remove("hidden");
-  $("logoutBtn").classList.remove("hidden");
   $("hello").textContent = "Hi " + profile.name + " 👋";
 
   // Invite link: ?join=CODE — join straight away now that we're logged in.
@@ -264,7 +284,19 @@ async function enterApp(user) {
     await joinGroup(joinCode);
   }
   renderAll();
-  showView(data.groups.length ? "home" : "groups");
+  let savedView = null;
+  try { savedView = localStorage.getItem("karvaultLastView"); } catch (e) {}
+  const validViews = ["home", "trips", "car", "expenses", "groups"];
+  showView(joinCode ? "groups"
+    : validViews.includes(savedView) ? savedView
+    : data.groups.length ? "home" : "groups");
+  // Single clean reveal: splash -> app, no overlapping panels.
+  hideSplash();
+  $("authScreen").classList.add("hidden");
+  $("homeScreen").classList.add("hidden");
+  $("mainScreen").classList.remove("hidden");
+  $("bottomNav").classList.remove("hidden");
+  $("logoutBtn").classList.remove("hidden");
 }
 
 /* ------------------------------------------------------------------ data */
@@ -360,6 +392,7 @@ const avatar = (name) =>
 /* -------------------------------------------------------------- rendering */
 function showView(view) {
   currentView = view;
+  try { localStorage.setItem("karvaultLastView", view); } catch (e) {}
   ["home", "trips", "car", "expenses", "groups"].forEach((v) => {
     const el = $("view-" + v);
     const active = v === view;
