@@ -91,8 +91,12 @@ test("expenses: by-car summary and filter chips", async () => {
   const rows = app.$("view-expenses").textContent;
   includes(rows, "€20.00");
   // Recent list filtered: fuel row gone from list (summary still shows totals).
-  const recent = app.$("view-expenses").innerHTML.split("Recent expenses")[1];
-  assert(!recent.includes("€50.00"), "car expense filtered out of recent list");
+  // Scope to the Recent expenses card itself: data-first order puts
+  // the by-car summary (with its €50 total) after it in the DOM.
+  const recentCard = [...app.qa("#view-expenses .card")]
+    .find((c) => c.querySelector("h2")?.textContent === "Recent expenses");
+  assert(recentCard && !recentCard.textContent.includes("€50.00"),
+    "car expense filtered out of recent list");
 });
 
 test("expenses: date picker caps at today (no future expenses)", async () => {

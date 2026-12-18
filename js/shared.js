@@ -1,10 +1,10 @@
 /* KarVault shared state, utilities, toasts, data loading and
    the app shell (view switching, home dashboard, refresh). */
-import { renderAccount } from "./auth.js?v=202612182000";
-import { dueBadge, renderCar } from "./cars.js?v=202612182000";
-import { renderExpenses } from "./expenses.js?v=202612182000";
-import { groupCars, groupMembers, ownerCarLabel, renderGroups } from "./groups.js?v=202612182000";
-import { renderTrips, whichCarNext, whoDrivesNext } from "./trips.js?v=202612182000";
+import { renderAccount } from "./auth.js?v=202612182100";
+import { dueBadge, renderCar } from "./cars.js?v=202612182100";
+import { renderExpenses } from "./expenses.js?v=202612182100";
+import { groupCars, groupMembers, ownerCarLabel, renderGroups } from "./groups.js?v=202612182100";
+import { renderTrips, whichCarNext, whoDrivesNext } from "./trips.js?v=202612182100";
 
 "use strict";
 /* Karvault — public web version.
@@ -118,6 +118,52 @@ export function setMsg(el, text, kind) {
   if (!text) { clearMsgsFrom(source); return; }
   showToast(text, kind, { source });
 }
+/* ------------------------------------------------- data-first form panels
+   Every tab leads with its data (summary/list); forms live in
+   collapsible panels opened by a "+ Add …" button, so a tab is
+   never a wall of fields with the data pushed below. Same pattern
+   everywhere: panelBtn + panelBody, or formPanel for a whole card.
+   Forms keep their ids/handlers — only visibility changes. */
+export const panelBtn = (id, label, cls) =>
+  `<button class="add-btn${cls ? " " + cls : ""}" type="button"
+     data-panel-toggle="${id}" aria-expanded="false"
+     aria-controls="panel-${id}">${label}</button>`;
+export const panelBody = (id, body) =>
+  `<div class="panel-body hidden" id="panel-${id}">${body}</div>`;
+export function formPanel(id, title, btnLabel, body, opts) {
+  opts = opts || {};
+  return `<div class="card form-panel${opts.cls ? " " + opts.cls : ""}">
+    <div class="panel-head"><div><h2>${title}</h2>${
+      opts.sub ? `<p class="muted small panel-sub">${opts.sub}</p>` : ""}</div>
+      ${panelBtn(id, btnLabel, opts.btnCls)}</div>
+    ${opts.before || ""}${panelBody(id, body)}</div>`;
+}
+export function openFormPanel(id) {
+  const body = $("panel-" + id);
+  if (!body) return;
+  body.classList.remove("hidden");
+  document.querySelectorAll(`[data-panel-toggle="${id}"]`).forEach((b) => {
+    b.setAttribute("aria-expanded", "true"); b.classList.add("open");
+  });
+  try { body.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+  catch (e) { /* jsdom / older browsers: panel is open, that is enough */ }
+}
+export function wireFormPanels() {
+  document.querySelectorAll("[data-panel-toggle]").forEach((btn) => {
+    btn.onclick = () => {
+      const body = $("panel-" + btn.dataset.panelToggle);
+      if (!body) return;
+      const open = !body.classList.toggle("hidden");
+      btn.setAttribute("aria-expanded", String(open));
+      btn.classList.toggle("open", open);
+    };
+  });
+  // Empty-state calls to action open the matching panel.
+  document.querySelectorAll("[data-panel-open]").forEach((btn) => {
+    btn.onclick = () => openFormPanel(btn.dataset.panelOpen);
+  });
+}
+
 export const mainMsg = (t, k) => setMsg($("mainMsg"), t, k);
 
 
@@ -386,6 +432,12 @@ export function snapshotFormState(viewEl) {
   if (openDate)
     saved.set("__openDateForm", { type: "openDate",
       car: openDate.dataset.car, kind: openDate.dataset.kind });
+  // Open form panels stay open across the refresh (typed values
+  // inside them are snapshotted above like any other control).
+  const openPanels = [...viewEl.querySelectorAll(".panel-body:not(.hidden)")]
+    .map((el) => el.id.replace(/^panel-/, ""));
+  if (openPanels.length)
+    saved.set("__openPanels", { type: "panels", ids: openPanels });
   // A computed "whose car next" answer stays on screen.
   const nextResult = viewEl.querySelector("#nextResult");
   if (nextResult && nextResult.innerHTML)
@@ -434,6 +486,14 @@ export function restoreFormState(viewEl, saved) {
       const form = viewEl.querySelector(
         '.dateForm[data-car="' + state.car + '"][data-kind="' + state.kind + '"]');
       if (form) form.classList.remove("hidden");
+    } else if (state.type === "panels") {
+      state.ids.forEach((id) => {
+        const body = viewEl.querySelector('[id="panel-' + id + '"]');
+        if (body) body.classList.remove("hidden");
+        viewEl.querySelectorAll(`[data-panel-toggle="${id}"]`).forEach((b) => {
+          b.setAttribute("aria-expanded", "true"); b.classList.add("open");
+        });
+      });
     } else if (state.type === "html") {
       const el = viewEl.querySelector("#nextResult");
       if (el) el.innerHTML = state.html;

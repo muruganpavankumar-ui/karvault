@@ -1,7 +1,7 @@
 /* KarVault trips: rotation logic, trip list and logging. */
-import { carLabel } from "./cars.js?v=202612182000";
-import { groupCars, groupMembers, isDriverIn, ownerCarLabel } from "./groups.js?v=202612182000";
-import { $, carRotationReady, data, esc, fmtDate, groupTrips, mainMsg, me, nameOf, refresh, sb, showView, todayISO } from "./shared.js?v=202612182000";
+import { carLabel } from "./cars.js?v=202612182100";
+import { groupCars, groupMembers, isDriverIn, ownerCarLabel } from "./groups.js?v=202612182100";
+import { $, carRotationReady, data, esc, fmtDate, formPanel, groupTrips, mainMsg, me, nameOf, panelBody, panelBtn, refresh, sb, showView, todayISO, wireFormPanels } from "./shared.js?v=202612182100";
 
 /* Fair rotation by distance: among the people going, whoever has driven
    fewest kilometres on shared trips drives next; ties go to fewest trips,
@@ -100,18 +100,34 @@ export function renderTrips() {
       ? `<p class="muted small" style="margin:10px 0 2px">Cars</p>${carRows}` : ""}`;
   }).join("");
 
+  const firstIds = firstGroup
+    ? groupMembers(firstGroup.id).map((m) => m.user_id) : [];
+  const summaryDriver = firstGroup ? whoDrivesNext(firstGroup.id, firstIds) : null;
+  const summaryCar = firstGroup ? whichCarNext(firstGroup.id, firstIds) : null;
+
+  // Data first: next-up summary, recent trips and usage lead; the
+  // who's-going picker and the log-trip form sit behind panels.
   $("view-trips").innerHTML = `
-    <div class="card"><h2>Whose car next?</h2>
-      ${firstGroup ? `
+    <div class="card"><div class="panel-head"><div><h2>Whose car next?</h2>
+      ${firstGroup ? `<p class="next-summary">${summaryCar
+        ? `Next car: <strong>${esc(ownerCarLabel(summaryCar))}</strong>` : "No cars linked yet"}${
+        summaryDriver ? ` · <strong>${esc(nameOf(summaryDriver.id))}</strong> drives next` : ""}
+        <span class="muted small">(${esc(firstGroup.name)}, whole group)</span></p>`
+        : `<p class="muted small panel-sub">Join or create a group first (Groups tab).</p>`}
+      </div>${firstGroup ? panelBtn("nextPicker", "Who's going?") : ""}</div>
+      ${firstGroup ? panelBody("nextPicker", `
       <label>Group <select id="nextGroup">${groupOptions}</select></label>
       <p class="muted small">Tick who is going on this trip:</p>
       <div class="checks" id="nextGoing">${memberChecks(firstGroup.id, "going", true)}</div>
       <button class="primary" id="nextBtn" type="button">Tell me whose car</button>
-      <p id="nextResult"></p>` :
-      `<p class="empty">Join or create a group first (Groups tab).</p>`}
+      <p id="nextResult"></p>`) : ""}
     </div>
 
-    <div class="card"><h2>Log a trip</h2>
+    <div class="card"><h2>Recent trips</h2>
+      ${tripRows || `<p class="empty">No trips logged yet.</p>
+        <button class="primary empty-cta" type="button" data-panel-open="logTrip">+ Log your first trip</button>`}</div>
+    ${usage ? `<div class="card"><h2>Usage by person</h2>${usage}</div>` : ""}
+    ${formPanel("logTrip", "Log a trip", "+ Log trip", `
       <form id="tripForm">
         <label>Group (or personal)
           <select name="group_id"><option value="">Just me / personal</option>${groupOptions}</select></label>
@@ -125,12 +141,8 @@ export function renderTrips() {
         <label>Date <input name="trip_date" type="date" value="${todayISO()}" max="${todayISO()}" required></label>
         <label>Note (optional) <input name="note" placeholder="e.g. city centre, parking split"></label>
         <button class="primary" type="submit">Save trip</button>
-      </form>
-    </div>
-
-    ${usage ? `<div class="card"><h2>Usage by person</h2>${usage}</div>` : ""}
-    <div class="card"><h2>Recent trips</h2>
-      ${tripRows || `<p class="empty">No trips logged yet.</p>`}</div>`;
+      </form>`)}`;
+  wireFormPanels();
 
   const refreshTripPeople = () => {
     const gid = document.querySelector("#tripForm [name=group_id]").value;

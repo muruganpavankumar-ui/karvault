@@ -1,6 +1,6 @@
 /* KarVault cars: car list, NCT/tax/insurance/service dates. */
-import { onUploadDoc } from "./documents.js?v=202612182000";
-import { $, DATE_KINDS, data, esc, eur, fmtDate, mainMsg, me, refresh, sb, todayISO } from "./shared.js?v=202612182000";
+import { onUploadDoc } from "./documents.js?v=202612182100";
+import { $, DATE_KINDS, data, esc, eur, fmtDate, formPanel, mainMsg, me, refresh, sb, todayISO, wireFormPanels } from "./shared.js?v=202612182100";
 
 export const carLabel = (car) => car ? (car.make + " " + car.model).trim() : "";
 
@@ -52,26 +52,30 @@ export function renderCar() {
       <button class="small-btn danger" data-del-doc="${d.id}" data-path="${esc(d.storage_path)}" type="button">Delete</button></span>
     </div>`).join("");
 
+  // Data first: car cards (with dates) and the document list lead;
+  // the add-car and upload forms sit behind "+ Add" panels.
   $("view-car").innerHTML = `
-    ${carBlocks || `<div class="card"><span class="eyebrow">My car</span><h2>Add your car</h2><p class="empty">No car on your account — that is completely fine. You can use groups, trips and expenses as a passenger. Add a car below whenever you are ready.</p></div>`}
-    <div class="card"><h2>${data.cars.length ? "Add another car" : "Add your car"}</h2>
+    ${carBlocks || `<div class="card"><span class="eyebrow">My car</span><h2>No car yet</h2><p class="empty">No car on your account — that is completely fine. You can use groups, trips and expenses as a passenger. Add a car whenever you are ready.</p>
+      <button class="primary empty-cta" type="button" data-panel-open="addCar">+ Add your car</button></div>`}
+    ${formPanel("documents", "My documents", "+ Upload", `
+      <form id="docForm">
+        <label>Document name <input name="name" required placeholder="e.g. Insurance certificate 2026"></label>
+        <label>File (photo or PDF) <input name="file" type="file" accept="image/*,.pdf" required></label>
+        <button class="primary" type="submit">Upload document</button>
+      </form>`, {
+      sub: "Insurance cert, NCT record, service receipts — private to your account.",
+      before: docRows || `<p class="empty">No documents yet.</p>
+        <button class="primary empty-cta" type="button" data-panel-open="documents">+ Upload a document</button>` })}
+    ${formPanel("addCar", data.cars.length ? "Add another car" : "Add your car",
+      "+ Add car", `
       <form id="carForm">
         <label>Make <input name="make" required></label>
         <label>Model <input name="model" required></label>
         <label>Registration <input name="reg" required></label>
         <label>Year (optional) <input name="year" type="number" min="1950" max="2100"></label>
         <button class="primary" type="submit">${data.cars.length ? "Add car" : "Add your car"}</button>
-      </form>
-    </div>
-    <div class="card"><h2>My documents</h2>
-      <p class="muted small">Insurance cert, NCT record, service receipts — private to your account.</p>
-      ${docRows || `<p class="empty">No documents yet.</p>`}
-      <form id="docForm">
-        <label>Document name <input name="name" required placeholder="e.g. Insurance certificate 2026"></label>
-        <label>File (photo or PDF) <input name="file" type="file" accept="image/*,.pdf" required></label>
-        <button class="primary" type="submit">Upload document</button>
-      </form>
-    </div>`;
+      </form>`)}`;
+  wireFormPanels();
 
   document.querySelectorAll(".edit-date-btn").forEach((btn) => {
     btn.onclick = () => {

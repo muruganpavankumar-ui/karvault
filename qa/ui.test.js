@@ -133,3 +133,85 @@ test("static: ES modules wired — entry boots auth, imports cache-busted", () =
     assert(!/^export default/m.test(src), name + ": no default exports");
   }
 });
+
+/* Data-first tabs: forms behind "+ Add" panels (2026-12-18). */
+const panelHidden = (app, id) => app.$("panel-" + id).classList.contains("hidden");
+
+test("ui: every tab's forms start hidden behind + Add panels", async () => {
+  const app = await makeApp();
+  for (const id of ["addCar", "documents", "logTrip", "nextPicker",
+                    "addExpense", "settleUp", "createGroup", "joinGroup",
+                    "editName", "editEmail", "editPassword", "deleteAccount"])
+    assert(panelHidden(app, id), id + " panel hidden by default");
+  for (const id of ["carForm", "docForm", "tripForm", "expenseForm",
+                    "settlementForm", "groupForm", "joinForm", "nameForm"])
+    assert(app.$(id).closest(".panel-body.hidden"),
+      id + " inside a hidden panel");
+});
+
+test("ui: + Add button opens and closes its panel (aria-expanded tracks)", async () => {
+  const app = await makeApp();
+  app.kv.showView("expenses", { skipRefresh: true });
+  const btn = app.q('[data-panel-toggle="addExpense"]');
+  includes(btn.textContent, "+ Add expense");
+  eq(btn.getAttribute("aria-expanded"), "false");
+  btn.click();
+  assert(!panelHidden(app, "addExpense"), "panel opens");
+  eq(btn.getAttribute("aria-expanded"), "true");
+  btn.click();
+  assert(panelHidden(app, "addExpense"), "panel closes again");
+  eq(btn.getAttribute("aria-expanded"), "false");
+});
+
+test("ui: data lists come before the add-form panels in the DOM", async () => {
+  const app = await makeApp({ tables: {
+    trips: [{ id: "t1", group_id: "g1", driver_id: "u1", car_id: "car1",
+      destination: "Galway", distance_km: 200,
+      trip_date: new Date().toISOString().slice(0, 10), created_by: "u1",
+      note: null, created_at: "2026-12-17T10:00:00Z" }],
+    expenses: [{ id: "x1", group_id: null, car_id: "car1", paid_by: "u1",
+      created_by: "u1", category: "fuel", amount: 50, note: null,
+      expense_date: new Date().toISOString().slice(0, 10),
+      created_at: "2026-12-17T10:00:00Z" }] } });
+  const before = (a, b) =>
+    !!(a.compareDocumentPosition(b) & 4); // b follows a
+  assert(before(app.$("view-trips").querySelector("h2"),
+                app.$("tripForm")), "trips summary before trip form");
+  assert(app.$("view-trips").textContent.indexOf("Galway") <
+         app.$("view-trips").innerHTML.indexOf('id="tripForm"'),
+    "recent trip listed before log-trip form");
+  assert(app.$("view-expenses").textContent.indexOf("Recent expenses") <
+         app.$("view-expenses").textContent.indexOf("Add an expense"),
+    "recent expenses before add-expense panel");
+  assert(app.$("view-groups").textContent.indexOf("House") <
+         app.$("view-groups").textContent.indexOf("Create a group"),
+    "group data before create/join panels");
+  assert(app.$("view-car").textContent.indexOf("Audi") <
+         app.$("view-car").textContent.indexOf("Add another car"),
+    "car data before add-car panel");
+});
+
+test("ui: empty-state CTA opens the matching panel", async () => {
+  const app = await makeApp();
+  app.kv.showView("trips", { skipRefresh: true });
+  const cta = app.q('#view-trips [data-panel-open="logTrip"]');
+  assert(cta, "no-trips empty state has a log-trip CTA");
+  cta.click();
+  assert(!panelHidden(app, "logTrip"), "CTA opens log-trip panel");
+  app.kv.showView("expenses", { skipRefresh: true });
+  app.q('#view-expenses [data-panel-open="addExpense"]').click();
+  assert(!panelHidden(app, "addExpense"), "CTA opens add-expense panel");
+});
+
+test("ui: submitting through an opened panel still saves", async () => {
+  const app = await makeApp();
+  app.kv.showView("expenses", { skipRefresh: true });
+  app.q('[data-panel-toggle="addExpense"]').click();
+  const form = app.$("expenseForm");
+  app.setField(form, "amount", "25");
+  await app.submit(form);
+  eq(app.db.tables.expenses.length, 1, "expense saved via panel form");
+  includes(app.toastText(), "Expense saved");
+  assert(panelHidden(app, "addExpense"),
+    "panel back to closed after save + refresh");
+});

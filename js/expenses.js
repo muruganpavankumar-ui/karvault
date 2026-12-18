@@ -1,7 +1,7 @@
 /* KarVault expenses: splitting, settle-up, settlements. */
-import { carFullLabel } from "./cars.js?v=202612182000";
-import { groupCars, groupMembers, ownerCarLabel } from "./groups.js?v=202612182000";
-import { $, CATEGORIES, data, esc, eur, expenseCarFilter, fmtDate, mainMsg, me, nameOf, refresh, sb, setExpenseCarFilter, todayISO } from "./shared.js?v=202612182000";
+import { carFullLabel } from "./cars.js?v=202612182100";
+import { groupCars, groupMembers, ownerCarLabel } from "./groups.js?v=202612182100";
+import { $, CATEGORIES, data, esc, eur, expenseCarFilter, fmtDate, formPanel, mainMsg, me, nameOf, refresh, sb, setExpenseCarFilter, todayISO, wireFormPanels } from "./shared.js?v=202612182100";
 
 export const groupExpenses = (gid) => data.expenses.filter((x) => x.group_id === gid);
 
@@ -137,7 +137,12 @@ export function renderExpenses() {
       </div>
       ${settleBlocks ? `<h3>Settle up</h3>${settleBlocks}` : ""}
     </div>
-    <div class="card"><h2>Add an expense</h2>
+    <div class="card"><h2>Recent expenses</h2>
+      ${filterChips}
+      ${rows || `<p class="empty">${data.expenses.length ? "No expenses for this car yet." : "No expenses yet."}</p>${data.expenses.length ? "" : `
+        <button class="primary empty-cta" type="button" data-panel-open="addExpense">+ Add your first expense</button>`}`}</div>
+    ${byCarRows ? `<div class="card"><h2>By car this month</h2>${byCarRows}</div>` : ""}
+    ${formPanel("addExpense", "Add an expense", "+ Add expense", `
       <form id="expenseForm">
         <label>For
           <select name="group_id" id="expGroup">
@@ -154,11 +159,9 @@ export function renderExpenses() {
         <label>Note (optional) <input name="note" placeholder="e.g. Circle K, M50 toll"></label>
         <label>Date <input name="expense_date" type="date" value="${todayISO()}" max="${todayISO()}" required></label>
         <button class="primary" type="submit">Save expense</button>
-      </form>
-    </div>
-    ${data.groups.length ? `<div class="card"><h2>Record a settle-up payment</h2>
-      <p class="muted small">When someone pays what they owe, record it here —
-        balances above update straight away.</p>
+      </form>`)}
+    ${data.groups.length ? formPanel("settleUp", "Settle-up payments",
+      "+ Record payment", `
       <form id="settlementForm">
         <label>Group <select name="group_id" id="settleGroup">
           ${data.groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}
@@ -170,13 +173,12 @@ export function renderExpenses() {
         <label>Note (optional) <input name="note" placeholder="e.g. Revolut"></label>
         <label>Date <input name="settled_date" type="date" value="${todayISO()}" max="${todayISO()}" required></label>
         <button class="primary" type="submit">Record payment</button>
-      </form>
-      ${settlementRows ? `<h3>Settlement history</h3>${settlementRows}` : ""}
-    </div>` : ""}
-    ${byCarRows ? `<div class="card"><h2>By car this month</h2>${byCarRows}</div>` : ""}
-    <div class="card"><h2>Recent expenses</h2>
-      ${filterChips}
-      ${rows || `<p class="empty">${data.expenses.length ? "No expenses for this car yet." : "No expenses yet."}</p>`}</div>`;
+      </form>`, {
+      sub: "When someone pays what they owe, record it here — balances above update straight away.",
+      before: settlementRows
+        ? `<h3>Settlement history</h3>${settlementRows}`
+        : `<p class="empty">No settle-up payments recorded yet.</p>` }) : ""}`;
+  wireFormPanels();
 
   const refreshPayers = () => {
     const gid = $("expGroup").value;

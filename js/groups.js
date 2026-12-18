@@ -1,8 +1,8 @@
 /* KarVault groups: membership, invite links, join approval,
    group cars and group management. */
-import { carLabel } from "./cars.js?v=202612182000";
-import { $, avatar, carRotationReady, data, esc, fmtDate, mainMsg, me, nameOf, pendingJoinCode, refresh, renderAll, sb, setPendingJoinCode, showView } from "./shared.js?v=202612182000";
-import { carUsage, fmtKm, whichCarNext } from "./trips.js?v=202612182000";
+import { carLabel } from "./cars.js?v=202612182100";
+import { $, avatar, carRotationReady, data, esc, fmtDate, formPanel, mainMsg, me, nameOf, panelBody, panelBtn, pendingJoinCode, refresh, renderAll, sb, setPendingJoinCode, showView, wireFormPanels } from "./shared.js?v=202612182100";
+import { carUsage, fmtKm, whichCarNext } from "./trips.js?v=202612182100";
 
 export const groupMembers = (gid) => data.members
   .filter((m) => m.group_id === gid && m.status !== "pending");
@@ -59,13 +59,15 @@ export function groupCarsBlock(g) {
   const unlinkedMine = data.cars.filter((c) =>
     !linked.some((r) => r.car_id === c.id));
   const addForm = unlinkedMine.length ? `
+    <div class="panel-inline">${panelBtn("linkCar-" + g.id, "+ Add my car")}
+    ${panelBody("linkCar-" + g.id, `
     <form class="linkCarForm" data-group="${g.id}">
       <label>Add my car to this group
         <select name="car_id">${unlinkedMine.map((c) =>
           `<option value="${c.id}">${esc(carLabel(c))}${c.reg ? " (" + esc(c.reg) + ")" : ""}</option>`).join("")}
         </select></label>
       <button class="primary" type="submit">Add my car</button>
-    </form>` : "";
+    </form>`)}</div>` : "";
   const noCarYet = membersWithoutCar(g);
   return `${rows || `<p class="empty">No cars linked yet. Members who have a car can add it here; members without one are passengers and are not in the car rotation.</p>`}
     ${nextCar ? `<p class="next-car-line">Next car: <strong>${esc(ownerCarLabel(nextCar))}</strong>
@@ -174,9 +176,15 @@ export function renderGroups() {
         <button class="primary" type="submit">Request to join</button>
         <button class="small-btn" type="button" id="pendingJoinDismiss">Not now</button>
       </form></div>` : ""}
-    <div class="card"><h2>Create a group</h2>
-      <p class="muted small">For people who drive regularly together — your house,
-        family, friends. You’ll get a shareable invite link straight away.</p>
+    ${blocks}
+    ${!data.groups.length && !(data.pendingGroups || []).length && !pendingJoinCode
+      ? `<div class="card"><h2>No groups yet</h2>
+        <p class="empty">Groups are for people who drive together — housemates,
+          family, friends. Create one and share the invite link, or join
+          with a code someone sent you.</p>
+        <button class="primary empty-cta" type="button" data-panel-open="createGroup">+ Create a group</button>
+        <button class="primary empty-cta" type="button" data-panel-open="joinGroup">Join with a code</button></div>` : ""}
+    ${formPanel("createGroup", "Create a group", "+ Create group", `
       ${data.cars.length ? `<form id="groupForm">
         <label>Group name <input name="name" required placeholder="e.g. House car"></label>
         <label>Connect your car to this group
@@ -186,17 +194,16 @@ export function renderGroups() {
         <p class="muted small">The group creator connects a car. People who join later do not need a car.</p>
         <button class="primary" type="submit">Create group &amp; get invite link</button>
       </form>` : `<p class="empty">To create a group, first add at least one car to your account. You can still join someone else’s group without a car.</p>
-        <button class="primary" type="button" data-goto-view="car">Add your car first</button>`}
-    </div>
-    <div class="card"><h2>Join a group</h2>
+        <button class="primary" type="button" data-goto-view="car">Add your car first</button>`}`, {
+      sub: "For people who drive regularly together — your house, family, friends. You’ll get a shareable invite link straight away." })}
+    ${formPanel("joinGroup", "Join a group", "+ Join group", `
       <form id="joinForm">
         <label>Invite code <input name="code" required placeholder="e.g. K7QX2M"
           autocapitalize="characters"></label>
         ${joinOptionsFields()}
         <button class="primary" type="submit">Request to join</button>
-      </form>
-    </div>
-    ${blocks}`;
+      </form>`)}`;
+  wireFormPanels();
 
   if ($("groupForm")) $("groupForm").onsubmit = onCreateGroup;
   document.querySelectorAll("[data-goto-view]").forEach((b) => {

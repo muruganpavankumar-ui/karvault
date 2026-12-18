@@ -1,5 +1,5 @@
 /* KarVault documents: private car-document uploads. */
-import { $, data, mainMsg, me, refresh, sb } from "./shared.js?v=202612182000";
+import { $, data, mainMsg, me, refresh, sb } from "./shared.js?v=202612182100";
 
 export const DOC_MAX_BYTES = 10 * 1024 * 1024; // matches the bucket limit
 export const DOC_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif",

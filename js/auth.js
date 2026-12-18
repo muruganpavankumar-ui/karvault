@@ -1,6 +1,6 @@
 /* KarVault auth: boot, sign-in/register, email confirmation,
    password flows and account settings. */
-import { $, VIEWS, avatar, cfg, clearMsgsFrom, configured, data, dismissToast, esc, fmtDate, justConfirmed, loadAll, mainMsg, me, pendingConfirmEmail, profile, renderAll, sb, setAppEntered, setJustConfirmed, setMe, setMsg, setPendingConfirmEmail, setPendingJoinCode, setProfile, setSb, showToast, showView } from "./shared.js?v=202612182000";
+import { $, VIEWS, avatar, cfg, clearMsgsFrom, configured, data, dismissToast, esc, fmtDate, formPanel, justConfirmed, loadAll, mainMsg, me, pendingConfirmEmail, profile, renderAll, sb, setAppEntered, setJustConfirmed, setMe, setMsg, setPendingConfirmEmail, setPendingJoinCode, setProfile, setSb, showToast, showView, wireFormPanels } from "./shared.js?v=202612182100";
 
 /* Auth message with clickable Log in / Register / Forgot password actions.
    Floats like every toast, but stays until an action or the close
@@ -403,28 +403,32 @@ export function renderAccount() {
     </div>
     ${pendingEmail ? `<div class="card"><p class="msg ok">Email change pending: confirm the link sent to <strong>${esc(pendingEmail)}</strong> to finish. Until then, you still log in with ${esc(me.email)}.</p></div>` : ""}
 
-    <div class="card"><h2>Display name</h2>
-      <p class="muted small">This is the name your group members see.</p>
+    ${formPanel("editName", "Display name", "Edit", `
       <form id="nameForm">
         <label>Your name <input name="name" autocomplete="name" maxlength="60" value="${esc(profile.name)}" required></label>
         <button class="primary" type="submit">Save name</button>
-      </form>
-    </div>
+      </form>`, { sub: "Your group members see: <strong>" + esc(profile.name) + "</strong>" })}
 
-    <div class="card"><h2>Email address</h2>
-      <p class="muted small">Current: <strong>${esc(me.email || "")}</strong>. Changing it sends a confirmation link to the new address — your login email only changes once you confirm.</p>
+    ${formPanel("editEmail", "Email address", "Change", `
       <form id="emailForm">
         <label>New email <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
         <button class="primary" type="submit">Change email</button>
-      </form>
-    </div>
+      </form>`, { sub: "Current: <strong>" + esc(me.email || "") + "</strong>. Changing it sends a confirmation link to the new address — your login email only changes once you confirm." })}
+
+    ${formPanel("editPassword", "Password", "Change", `
+      <form id="passwordForm">
+        <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+        <label>New password <input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label>Repeat new password <input name="password2" type="password" autocomplete="new-password" minlength="6" required></label>
+        <button class="primary" type="submit">Change password</button>
+      </form>`, { sub: "Enter your current password, then choose a new one." })}
 
     <div class="card"><h2>Privacy &amp; terms</h2>
       <p class="muted small"><a href="privacy.html">Privacy policy</a> ·
         <a href="terms.html">Terms of use</a></p>
     </div>
 
-    <div class="card"><h2>Delete account</h2>
+    ${formPanel("deleteAccount", "Delete account", "Delete…", `
       <p class="muted small">Permanently deletes your login, cars, dates,
         documents and personal trips/expenses, and removes you from every
         group (ownership passes to the next member). Shared group history
@@ -436,18 +440,8 @@ export function renderAccount() {
         <label>Type DELETE to confirm <input name="confirm" required
           autocapitalize="characters" placeholder="DELETE"></label>
         <button class="danger" type="submit">Delete my account</button>
-      </form>
-    </div>
-
-    <div class="card"><h2>Password</h2>
-      <p class="muted small">Enter your current password, then choose a new one.</p>
-      <form id="passwordForm">
-        <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
-        <label>New password <input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
-        <label>Repeat new password <input name="password2" type="password" autocomplete="new-password" minlength="6" required></label>
-        <button class="primary" type="submit">Change password</button>
-      </form>
-    </div>`;
+      </form>`, { btnCls: "danger-btn" })}`;
+  wireFormPanels();
 
   const busy = (form, on) => {
     const btn = form.querySelector('button[type="submit"]');

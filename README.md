@@ -66,7 +66,7 @@ per due date.
 ## QA — run before every change
 
 KarVault has an automated QA suite covering auth, cars/dates/documents,
-groups, trips/rotation, expenses, security rules and UI behaviour — **97 tests** (`qa/`):
+groups, trips/rotation, expenses, security rules and UI behaviour — **102 tests** (`qa/`):
 
 ```sh
 npm install   # once

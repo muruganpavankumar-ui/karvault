@@ -365,11 +365,9 @@ input[type="file"]{padding:12px 14px;background:#fdf6e3}
   #mainScreen .view{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
   #mainScreen .view>.card{margin:0;min-width:0}
   #view-home>.dash-hero,#view-account>.account-hero{grid-column:1/-1}
-  #view-trips>.card:last-child,#view-expenses>.card:last-child,
-  #view-car>.card:last-child{grid-column:1/-1}
   /* Full-width documents card: form fields in two columns, button capped */
-  #view-car>.card:last-child form{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;align-items:end}
-  #view-car>.card:last-child form button.primary{grid-column:1/-1;justify-self:start;min-width:260px;width:auto;padding:14px 36px}
+  #docForm{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;align-items:end}
+  #docForm button.primary{grid-column:1/-1;justify-self:start;min-width:260px;width:auto;padding:14px 36px}
   .dateForm{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
   .dateForm p,.dateForm .form-actions{grid-column:1/-1}
   /* Desktop nav: slim centred floating pill, icon + label in a row */
@@ -473,3 +471,24 @@ input,select,textarea{font-size:max(16px,1em)}
 
 /* group invite join-options card */
 .join-invite-card{border:2px solid var(--gold);background:linear-gradient(180deg,#fffaf0,var(--card))}
+
+/* ---------- Data-first tabs: collapsible form panels ----------
+   Tabs lead with summary/list data; each form sits behind a
+   "+ Add …" button in a panel head. Same pattern on every tab. */
+.panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.panel-head h2{margin-bottom:2px}
+.panel-head>div{min-width:0}
+.panel-sub{margin:2px 0 0}
+.add-btn{flex:none;white-space:nowrap;padding:10px 16px;border-radius:999px;
+  font-size:14px;font-weight:750;color:#fff;border:none;
+  background:linear-gradient(135deg,var(--emerald-bright),var(--deep));
+  box-shadow:0 10px 22px -12px rgba(6,48,43,.8)}
+.add-btn:active{transform:scale(.96)}
+.add-btn.open{background:var(--mint);color:var(--deep);box-shadow:none}
+.add-btn.danger-btn{background:var(--red-soft);color:var(--red);box-shadow:none}
+.panel-body{margin-top:8px}
+.panel-inline{margin-top:12px}
+.panel-inline .panel-body{margin-top:4px}
+.empty-cta{margin-top:12px}
+.next-summary{margin:6px 0 0;font-size:15px}
+.next-summary strong{color:var(--emerald)}
