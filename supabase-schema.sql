@@ -1562,8 +1562,7 @@ grant execute on function public.on_group_member_removed() to authenticated;
 
 -- RPCs: re-assert authenticated-only (create or replace in later
 -- migrations preserves privileges, but state it explicitly).
-revoke all on function public.join_group_by_code(text) from public, anon;
-grant execute on function public.join_group_by_code(text) to authenticated;
+-- (join_group_by_code(text) was dropped in 20261217210000.)
 revoke all on function public.join_group_by_code(text, boolean, uuid)
   from public, anon;
 grant execute on function public.join_group_by_code(text, boolean, uuid)
