@@ -131,3 +131,12 @@ test("security: document delete keeps row if storage removal fails", async () =>
   eq(app.db.tables.documents.length, 1, "row kept when file delete fails");
   includes(app.toastText(), "document was kept");
 });
+
+test("security: pen-test hardening migration blocks rotation gaming", () => {
+  const mig = fs.readFileSync(path.join(ROOT, "supabase", "migrations",
+    "20261218193000_karvault_pentest_hardening.sql"), "utf8");
+  includes(mig, "trips_distance_nonnegative");
+  includes(mig, "distance_km >= 0");
+  includes(mig, "trips_date_not_future");
+  includes(mig, "expenses_date_not_future");
+});

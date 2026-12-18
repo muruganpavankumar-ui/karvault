@@ -1,7 +1,7 @@
 # KarVault QA suite
 
 Automated scenario tests for KarVault. They load the real `index.html`
-+ `app.js` in jsdom against an in-memory fake Supabase (auth, tables,
++ the ES modules under `js/` in jsdom against an in-memory fake Supabase (auth, tables,
 RPCs, storage), so every test runs the shipped code end to end
 without touching production data.
 

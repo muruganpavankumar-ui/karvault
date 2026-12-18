@@ -8,7 +8,7 @@
 
 ### Your account
 - Register with your name, email and password, confirm your email from the link sent to you, then log in. Adding a car at sign-up is optional: people without a car, including non-drivers, can join groups as passengers and add a car later if needed. If car details are provided at sign-up, they are saved while email confirmation is pending.
-- The app checks your email as you type, so you know straight away whether an account already exists.
+- When you submit the register form, the app tells you if an account with that email already exists.
 - Forgot password flow by email if you ever get locked out.
 
 ### Your car (private to you)
@@ -75,3 +75,9 @@ bug fix. CI (`.github/workflows/qa.yml`) runs the same suite on every
 push to `main`. QA runs automatically on every push via GitHub Actions
 (`.github/workflows/qa.yml`) — see the repository's **Actions** tab for
 run results. See `qa/README.md` for the full coverage list.
+
+The frontend is plain ES modules with no build step: `app.js` is the
+entry point and the code lives in `js/` (`shared.js` state/utilities,
+`auth.js`, `cars.js`, `documents.js`, `expenses.js`, `groups.js`,
+`trips.js`), backed by Supabase (auth, Postgres with row-level
+security, private document storage).

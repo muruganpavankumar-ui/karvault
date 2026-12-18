@@ -2,7 +2,8 @@
 const fs = require("fs");
 const path = require("path");
 const { test, assert, eq, includes, notIncludes } = require("./framework");
-const { makeApp, INDEX, APP, CSS, ROOT } = require("./harness");
+const { makeApp, INDEX, APP, CSS, ROOT, MODULES, MODULE_FILES, ENTRY } =
+  require("./harness");
 
 const visibleViews = (app) => ["home", "trips", "car", "expenses", "groups", "account"]
   .filter((v) => !app.$("view-" + v).classList.contains("hidden"));
@@ -116,4 +117,19 @@ test("static: app.js parses and cache-bust versions are in index.html", () => {
   new Function(APP.replace(/boot\(\);\s*$/, "")); // syntax check only
   assert(/app\.js\?v=\d+/.test(INDEX), "app.js cache-busted");
   assert(/styles\.css\?v=\d+/.test(INDEX), "styles.css cache-busted");
+});
+
+test("static: ES modules wired — entry boots auth, imports cache-busted", () => {
+  assert(/<script type="module" src="app\.js\?v=\d+"><\/script>/.test(INDEX),
+    "index loads app.js as a module");
+  includes(ENTRY, 'from "./js/auth.js?v=', "entry imports boot from auth module");
+  includes(ENTRY, "boot();");
+  for (const name of MODULE_FILES) {
+    const src = MODULES[name];
+    assert(src.length > 200, name + " module has real content");
+    for (const m of src.matchAll(/^import \{[^}]*\} from "([^"]*)";$/gm))
+      assert(/^\.\/[a-z]+\.js\?v=\d+$/.test(m[1]),
+        name + " import cache-busted: " + m[1]);
+    assert(!/^export default/m.test(src), name + ": no default exports");
+  }
 });

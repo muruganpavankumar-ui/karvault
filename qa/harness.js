@@ -1,8 +1,14 @@
 "use strict";
 /* KarVault QA harness.
-   Loads the real index.html + app.js in jsdom against an in-memory
-   fake Supabase (auth + tables + RPCs + storage), so every scenario
-   runs the shipped code end to end without touching production.
+   Loads the real index.html + the ES modules under js/ in jsdom
+   against an in-memory fake Supabase (auth + tables + RPCs +
+   storage), so every scenario runs the shipped code end to end
+   without touching production. jsdom cannot load native ES
+   modules, so the harness concatenates the module sources with
+   import/export syntax stripped (the modules use only named
+   imports and declaration exports, and shared state is updated
+   through setter functions, so the concatenated form behaves the
+   same) and appends the entry point's boot() call.
    Row-level security itself lives in the SQL migrations and is not
    emulated here; the fake enforces the same uniqueness rules the app
    relies on (duplicate car reg per owner, invite-code clash). */
@@ -12,7 +18,18 @@ const { JSDOM } = require("jsdom");
 
 const ROOT = path.join(__dirname, "..");
 const INDEX = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-const APP = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+const MODULE_FILES = ["shared", "auth", "cars", "documents",
+                      "expenses", "groups", "trips"];
+const MODULES = {};
+for (const name of MODULE_FILES)
+  MODULES[name] = fs.readFileSync(
+    path.join(ROOT, "js", name + ".js"), "utf8");
+const ENTRY = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+const stripModuleSyntax = (src) => src
+  .replace(/^import \{[^}]*\} from "[^"]*";$/gm, "")
+  .replace(/^export (?=(?:async )?function |const |let )/gm, "");
+const APP = MODULE_FILES.map((n) => stripModuleSyntax(MODULES[n]))
+  .join("\n") + "\nboot();\n";
 const CSS = fs.readFileSync(path.join(ROOT, "styles.css"), "utf8");
 
 let idSeq = 0;
@@ -582,4 +599,5 @@ async function makeApp(seedOver, url) {
            fireTimers, timers, scrolls, storageCalls, seed };
 }
 
-module.exports = { makeApp, baseSeed, INDEX, APP, CSS, ROOT };
+module.exports = { makeApp, baseSeed, INDEX, APP, CSS, ROOT,
+                   MODULES, MODULE_FILES, ENTRY };
