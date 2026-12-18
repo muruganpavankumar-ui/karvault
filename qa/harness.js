@@ -110,6 +110,13 @@ function makeDb(seed) {
       } else if (op === "update") {
         const hit = tables[table].filter((r) =>
           filters.every(([col, val]) => r[col] === val));
+        if (table === "groups" && payload.invite_code &&
+            tables.groups.some((g) => !hit.includes(g) &&
+              g.invite_code === payload.invite_code)) {
+          result = { data: null, error: { code: "23505",
+            message: "duplicate key value violates unique constraint" } };
+          return result;
+        }
         hit.forEach((r) => Object.assign(r, payload));
         result = { data: clone(hit), error: null, _rows: hit };
       } else if (op === "delete") {

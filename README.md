@@ -46,7 +46,7 @@ per due date.
 
 - **Website:** a fast, mobile-friendly web app that works on iPhone and Android browsers — no app store install needed. Add it to your home screen for an app-like experience.
 - **Accounts and data:** secured with row-level security, so your private car details, documents and expenses are only visible to you, and group data is only visible to group members.
-- **Invite links:** anyone with a group's invite link or code can join that group after registering, so share them only with people you drive with.
+- **Invite links:** anyone with a group's invite link or code can join that group after registering, so share them only with people you drive with. The group owner can reset the invite link in Groups — the old link and code stop working immediately, and existing members, trips and expenses are unaffected.
 
 ## Who it is for
 

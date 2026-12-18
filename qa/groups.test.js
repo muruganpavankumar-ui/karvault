@@ -180,3 +180,69 @@ test("groups: driver toggle switches me to passenger only and back", async () =>
   await app.settle();
   eq(app.db.tables.group_members.find((m) => m.user_id === "u1").is_driver, true);
 });
+
+test("groups: reset invite link is owner-only and kills the old code", async () => {
+  const app = await makeApp({ tables: {
+    trips: [{ id: "t1", group_id: "g1", driver_id: "u1", car_id: "car1",
+      destination: "City", distance_km: 10, trip_date: "2026-12-17",
+      created_by: "u1", note: null, created_at: "2026-12-17T10:00:00Z" }],
+    expenses: [{ id: "x1", group_id: "g1", car_id: "car1", paid_by: "u1",
+      created_by: "u1", category: "fuel", amount: 50, note: null,
+      expense_date: "2026-12-17", created_at: "2026-12-17T10:00:00Z" }]
+  } });
+  app.kv.showView("groups", { skipRefresh: true });
+  const btn = app.q("[data-reset-invite]");
+  assert(btn, "owner sees reset button");
+  const membersBefore = JSON.stringify(app.db.tables.group_members);
+  btn.click();
+  await app.settle();
+  const g = app.db.tables.groups.find((x) => x.id === "g1");
+  assert(g.invite_code !== "HOUSE1", "code changed");
+  eq(g.invite_code.length, 6, "new code is 6 chars");
+  includes(app.$("view-groups").textContent, g.invite_code, "new code shown");
+  notIncludes(app.$("view-groups").textContent, "HOUSE1", "old code gone from UI");
+  includes(app.toastText(), "old link and code no longer work");
+  eq(JSON.stringify(app.db.tables.group_members), membersBefore, "members unchanged");
+  eq(app.db.tables.trips.length, 1, "trips unchanged");
+  eq(app.db.tables.expenses.length, 1, "expenses unchanged");
+
+  // Old code no longer joins; new code does (as a fresh user, Cara is
+  // already a member here so use the RPC the way joinGroup does).
+  const oldTry = await app.sb.rpc("join_group_by_code",
+    { code: "HOUSE1", p_is_driver: true, p_car_id: null });
+  assert(oldTry.error, "old code fails");
+  includes(oldTry.error.message, "No group found");
+  const newTry = await app.sb.rpc("join_group_by_code",
+    { code: g.invite_code, p_is_driver: true, p_car_id: null });
+  assert(!newTry.error && newTry.data.id === "g1", "new code joins");
+
+  const app2 = await makeApp({ sessionEmail: "nithishh@example.com" });
+  app2.kv.showView("groups", { skipRefresh: true });
+  assert(!app2.q("[data-reset-invite]"), "non-owner member has no reset button");
+});
+
+test("groups: reset invite link retries on a code clash", async () => {
+  const app = await makeApp({ tables: {
+    groups: [
+      { id: "g1", name: "House", owner_id: "u1", invite_code: "HOUSE1", created_at: "2026-12-12T10:00:00Z" },
+      { id: "g2", name: "Other", owner_id: "u2", invite_code: "TAKEN2", created_at: "2026-12-12T10:00:00Z" }
+    ]
+  } });
+  // Force makeInviteCode() to first generate the taken code, then a free one.
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const codes = ["TAKEN2", "FREE22"];
+  let call = 0;
+  app.window.crypto.getRandomValues = (buf) => {
+    const code = codes[Math.min(call++, codes.length - 1)];
+    for (let i = 0; i < buf.length; i++) buf[i] = chars.indexOf(code[i]);
+    return buf;
+  };
+  app.kv.showView("groups", { skipRefresh: true });
+  app.q("[data-reset-invite]").click();
+  await app.settle();
+  eq(app.db.tables.groups.find((x) => x.id === "g1").invite_code, "FREE22",
+    "clash retried, free code saved");
+  eq(app.db.tables.groups.find((x) => x.id === "g2").invite_code, "TAKEN2",
+    "other group untouched");
+  includes(app.toastText(), "old link and code no longer work");
+});

@@ -1541,6 +1541,7 @@ function renderGroups() {
       <p>Join code: <strong class="join-code">${esc(g.invite_code)}</strong></p>
       <button class="small-btn" data-copy="${esc(inviteLink(g.invite_code))}" type="button">Copy invite link</button>
       ${navigator.share ? `<button class="small-btn" data-share="${esc(inviteLink(g.invite_code))}" data-gname="${esc(g.name)}" type="button">Share…</button>` : ""}
+      ${isOwner ? `<button class="small-btn" data-reset-invite="${g.id}" type="button">Reset invite link</button>` : ""}
       <h3>Cars in this group</h3>
       ${groupCarsBlock(g)}
       <h3>Members (${members.length})</h3>
@@ -1637,6 +1638,31 @@ function renderGroups() {
       title: "Join my Karvault group",
       text: "Join “" + b.dataset.gname + "” on Karvault:",
       url: b.dataset.share }).catch(() => {});
+  });
+  document.querySelectorAll("[data-reset-invite]").forEach((b) => {
+    b.onclick = async () => {
+      const gid = b.dataset.resetInvite;
+      const group = data.groups.find((g) => g.id === gid);
+      if (!group || group.owner_id !== me.id) return;
+      if (!confirm("Reset the invite link for “" + group.name + "”? " +
+        "The old link and join code stop working immediately. " +
+        "Existing members, trips and expenses are unaffected.")) return;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const code = makeInviteCode();
+        if (code === group.invite_code) continue;
+        const { data: updated, error } = await sb.from("groups")
+          .update({ invite_code: code }).eq("id", gid).select().single();
+        if (error) {
+          if (error.code === "23505") continue; // invite code clash — retry
+          return mainMsg(error.message, "error");
+        }
+        if (!updated || updated.invite_code !== code)
+          return mainMsg("Invite link was not reset — only the group owner can do that.", "error");
+        await refresh("Invite link reset — the old link and code no longer work. Share the new one below.", "groups");
+        return;
+      }
+      mainMsg("Could not reset the invite link, please try again.", "error");
+    };
   });
   document.querySelectorAll("[data-del-group]").forEach((b) => {
     b.onclick = async () => {
