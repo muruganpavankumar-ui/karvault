@@ -1,6 +1,6 @@
 /* KarVault auth: boot, sign-in/register, email confirmation,
    password flows and account settings. */
-import { $, VIEWS, avatar, cfg, clearMsgsFrom, configured, data, dismissToast, esc, fmtDate, justConfirmed, loadAll, mainMsg, me, pendingConfirmEmail, profile, renderAll, sb, setAppEntered, setJustConfirmed, setMe, setMsg, setPendingConfirmEmail, setPendingJoinCode, setProfile, setSb, showToast, showView } from "./shared.js?v=202612181930";
+import { $, VIEWS, avatar, cfg, clearMsgsFrom, configured, data, dismissToast, esc, fmtDate, justConfirmed, loadAll, mainMsg, me, pendingConfirmEmail, profile, renderAll, sb, setAppEntered, setJustConfirmed, setMe, setMsg, setPendingConfirmEmail, setPendingJoinCode, setProfile, setSb, showToast, showView } from "./shared.js?v=202612182000";
 
 /* Auth message with clickable Log in / Register / Forgot password actions.
    Floats like every toast, but stays until an action or the close
@@ -516,8 +516,19 @@ export function renderAccount() {
       return mainMsg("Password is incorrect — account not deleted.", "error");
     }
     // Remove document files first (storage rows are owner-only).
+    // If that fails, abort: deleting the account anyway would leave
+    // the files orphaned in storage with nobody able to remove them.
     const paths = data.documents.map((d) => d.storage_path).filter(Boolean);
-    if (paths.length) await sb.storage.from("documents").remove(paths);
+    if (paths.length) {
+      const { error: storageError } =
+        await sb.storage.from("documents").remove(paths);
+      if (storageError) {
+        busy(e.target, false);
+        return mainMsg("Could not delete your document files (" +
+          storageError.message + ") — account not deleted. " +
+          "Please try again.", "error");
+      }
+    }
     const { error } = await sb.rpc("delete_my_account");
     busy(e.target, false);
     if (error) return mainMsg(error.message, "error");

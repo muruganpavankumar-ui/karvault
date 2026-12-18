@@ -213,8 +213,8 @@ test("groups: reset invite link is owner-only and kills the old code", async () 
   // already a member here so use the RPC the way joinGroup does).
   const oldTry = await app.sb.rpc("join_group_by_code",
     { code: "HOUSE1", p_is_driver: true, p_car_id: null });
-  assert(oldTry.error, "old code fails");
-  includes(oldTry.error.message, "No group found");
+  assert(!oldTry.error && oldTry.data === null,
+    "old code fails (null, so the attempt log is not rolled back)");
   const newTry = await app.sb.rpc("join_group_by_code",
     { code: g.invite_code, p_is_driver: true, p_car_id: null });
   assert(!newTry.error && newTry.data.id === "g1", "new code requests to join");

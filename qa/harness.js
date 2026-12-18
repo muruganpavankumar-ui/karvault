@@ -41,7 +41,8 @@ function makeDb(seed) {
   const tables = {
     profiles: [], cars: [], car_dates: [], documents: [], expenses: [],
     groups: [], group_members: [], trips: [], trip_passengers: [],
-    group_cars: [], expense_participants: [], settlements: []
+    group_cars: [], expense_participants: [], settlements: [],
+    join_request_log: []
   };
   for (const [k, rows] of Object.entries(seed.tables || {}))
     tables[k] = clone(rows);
@@ -296,15 +297,41 @@ function makeRpc(seed, db, auth) {
           car_id: args.p_car_id, owner_id: me.id });
       return { group: g, status: approved ? "approved" : "pending" };
     };
-    if (name === "request_join_group") {
+    if (name === "request_join_group" || name === "join_group_by_code") {
+      // Mirror the DB rate limit: 10 attempts/hour, 5 pending max;
+      // approved members and the owner are exempt. Invalid and
+      // rate-limited attempts return a status object, not an error,
+      // so the attempt log survives (wrapper returns null).
+      const code = String(args.code || "").trim().toUpperCase();
+      const g = db.tables.groups.find((x) => x.invite_code === code);
+      const existing = g && db.tables.group_members.find((m) =>
+        m.group_id === g.id && m.user_id === me.id);
+      const exempt = g && (g.owner_id === me.id ||
+        (existing && existing.status !== "pending"));
+      const blocked = (message) => name === "request_join_group"
+        ? { data: { status: "rate_limited", message }, error: null }
+        : { data: null, error: null };
+      if (!exempt) {
+        const hourAgo = Date.now() - 3600e3;
+        const attempts = db.tables.join_request_log.filter((r) =>
+          r.user_id === me.id && Date.parse(r.created_at) > hourAgo).length;
+        if (attempts >= 10)
+          return blocked("Too many join attempts. Please wait an hour and try again.");
+        db.tables.join_request_log.push({ id: nextId("joinlog"),
+          user_id: me.id, created_at: new Date().toISOString() });
+        const pending = db.tables.group_members.filter((m) =>
+          m.user_id === me.id && m.status === "pending").length;
+        if (g && !(existing && existing.status === "pending") && pending >= 5)
+          return blocked("You already have 5 join requests waiting for approval. " +
+            "Wait for those groups to respond first.");
+      }
       const r = doJoin(args);
-      if (r.error) return { data: null, error: r.error };
-      return { data: { group_id: r.group.id, name: r.group.name, status: r.status }, error: null };
-    }
-    if (name === "join_group_by_code") {
-      const r = doJoin(args);
-      if (r.error) return { data: null, error: r.error };
-      return { data: clone(r.group), error: null };
+      if (r.error) return name === "request_join_group"
+        ? { data: { status: "invalid", message: r.error.message }, error: null }
+        : { data: null, error: null };
+      return name === "request_join_group"
+        ? { data: { group_id: r.group.id, name: r.group.name, status: r.status }, error: null }
+        : { data: clone(r.group), error: null };
     }
     if (name === "my_pending_groups") {
       const rows = db.tables.group_members
@@ -418,10 +445,19 @@ function makeRpc(seed, db, auth) {
         expense_date: args.p_expense_date, created_at: "2026-12-18T10:00:00Z" };
       db.tables.expenses.push(x);
       if (gid) {
-        const members = db.tables.group_members.filter((m) => m.group_id === gid && m.status !== "pending");
-        members.forEach((m) => db.tables.expense_participants.push({
+        // Whole-cent shares, remainder cents to earliest joiners,
+        // so shares sum exactly to the amount (mirrors migration).
+        const members = db.tables.group_members
+          .filter((m) => m.group_id === gid && m.status !== "pending")
+          .sort((a, b) => String(a.joined_at || "")
+            .localeCompare(String(b.joined_at || "")) ||
+            String(a.user_id).localeCompare(String(b.user_id)));
+        const totalCents = Math.round(args.p_amount * 100);
+        const base = Math.floor(totalCents / members.length);
+        const extra = totalCents % members.length;
+        members.forEach((m, i) => db.tables.expense_participants.push({
           expense_id: x.id, user_id: m.user_id,
-          share: args.p_amount / members.length }));
+          share: (base + (i < extra ? 1 : 0)) / 100 }));
       }
       return { data: clone(x), error: null };
     }

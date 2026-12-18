@@ -1,8 +1,8 @@
 /* KarVault groups: membership, invite links, join approval,
    group cars and group management. */
-import { carLabel } from "./cars.js?v=202612181930";
-import { $, avatar, carRotationReady, data, esc, fmtDate, mainMsg, me, nameOf, pendingJoinCode, refresh, renderAll, sb, setPendingJoinCode, showView } from "./shared.js?v=202612181930";
-import { carUsage, fmtKm, whichCarNext } from "./trips.js?v=202612181930";
+import { carLabel } from "./cars.js?v=202612182000";
+import { $, avatar, carRotationReady, data, esc, fmtDate, mainMsg, me, nameOf, pendingJoinCode, refresh, renderAll, sb, setPendingJoinCode, showView } from "./shared.js?v=202612182000";
+import { carUsage, fmtKm, whichCarNext } from "./trips.js?v=202612182000";
 
 export const groupMembers = (gid) => data.members
   .filter((m) => m.group_id === gid && m.status !== "pending");
@@ -329,14 +329,7 @@ export function renderGroups() {
             : "Leave this group? You are the only member, so the group will be deleted.")
         : "Leave this group? Your car is removed from the group rotation. Past trips and expenses stay.";
       if (!confirm(warn)) return;
-      let { error } = await sb.rpc("leave_group", { gid });
-      if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
-        // Migration not deployed yet: unlink my cars, then leave.
-        await sb.from("group_cars").delete()
-          .eq("group_id", gid).eq("owner_id", me.id);
-        ({ error } = await sb.from("group_members").delete()
-          .eq("group_id", gid).eq("user_id", me.id));
-      }
+      const { error } = await sb.rpc("leave_group", { gid });
       if (error) return mainMsg(error.message, "error");
       await refresh("You left the group. Your car was removed from its rotation.");
     };
@@ -366,30 +359,9 @@ export async function onCreateGroup(e) {
     return mainMsg("Choose which of your cars to connect to this group.", "error");
   for (let attempt = 0; attempt < 5; attempt++) {
     // One transaction: group + owner membership + connected car.
-    let { error } = await sb.rpc("create_group", {
+    // No three-step fallback: it could leave an orphaned group.
+    const { error } = await sb.rpc("create_group", {
       p_name: name, p_car_id: carId, p_invite_code: makeInviteCode() });
-    if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
-      // Migration not landed yet: old three-step create with rollback.
-      const ins = await sb.from("groups")
-        .insert({ name, owner_id: me.id, invite_code: makeInviteCode() })
-        .select().single();
-      if (ins.error) {
-        if (ins.error.code === "23505") continue; // code clash — retry
-        return mainMsg(ins.error.message, "error");
-      }
-      const group = ins.data;
-      const { error: mErr } = await sb.from("group_members")
-        .insert({ group_id: group.id, user_id: me.id, role: "owner" });
-      if (mErr) return mainMsg(mErr.message, "error");
-      const { error: cErr } = await sb.from("group_cars")
-        .insert({ group_id: group.id, car_id: carId, owner_id: me.id });
-      if (cErr) {
-        await sb.from("groups").delete().eq("id", group.id);
-        return mainMsg("Group not created — your car could not be connected: " +
-          cErr.message, "error");
-      }
-      error = null;
-    }
     if (error) {
       if (error.code === "23505") continue; // invite code clash — retry
       return mainMsg(error.message, "error");
@@ -402,18 +374,18 @@ export async function onCreateGroup(e) {
 
 export async function joinGroup(code, choices) {
   choices = choices || { carId: null, isDriver: true };
-  let { data: result, error } = await sb.rpc("request_join_group", {
+  const { data: result, error } = await sb.rpc("request_join_group", {
     code: String(code || "").trim(),
     p_is_driver: choices.isDriver,
     p_car_id: choices.carId || null });
-  if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
-    // Migration not deployed yet: old instant join.
-    const old = await sb.rpc("join_group_by_code", {
-      code: String(code || "").trim(),
-      p_is_driver: choices.isDriver,
-      p_car_id: choices.carId || null });
-    error = old.error;
-    result = old.data ? { name: old.data.name, status: "approved" } : null;
+  // Invalid codes and rate limits come back as a status object (not
+  // an error) so the database attempt log is not rolled back.
+  if (!error && result &&
+      (result.status === "invalid" || result.status === "rate_limited")) {
+    setPendingJoinCode("");
+    renderAll(); showView("groups");
+    mainMsg(result.message || "Could not join that group.", "error");
+    return;
   }
   if (error) {
     setPendingJoinCode("");

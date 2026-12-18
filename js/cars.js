@@ -1,6 +1,6 @@
 /* KarVault cars: car list, NCT/tax/insurance/service dates. */
-import { onUploadDoc } from "./documents.js?v=202612181930";
-import { $, DATE_KINDS, data, esc, eur, fmtDate, mainMsg, me, refresh, sb, todayISO } from "./shared.js?v=202612181930";
+import { onUploadDoc } from "./documents.js?v=202612182000";
+import { $, DATE_KINDS, data, esc, eur, fmtDate, mainMsg, me, refresh, sb, todayISO } from "./shared.js?v=202612182000";
 
 export const carLabel = (car) => car ? (car.make + " " + car.model).trim() : "";
 

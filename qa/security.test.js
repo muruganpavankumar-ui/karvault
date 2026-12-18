@@ -5,7 +5,7 @@
    the migration's checks. */
 const fs = require("fs");
 const path = require("path");
-const { test, assert, eq, includes } = require("./framework");
+const { test, assert, eq, includes, notIncludes } = require("./framework");
 const { makeApp, ROOT } = require("./harness");
 
 const MIG = fs.readFileSync(path.join(ROOT, "supabase", "migrations",
@@ -139,4 +139,124 @@ test("security: pen-test hardening migration blocks rotation gaming", () => {
   includes(mig, "distance_km >= 0");
   includes(mig, "trips_date_not_future");
   includes(mig, "expenses_date_not_future");
+});
+
+
+/* ---- second external review (2026-12-18) ---- */
+const MIG2 = fs.readFileSync(path.join(ROOT, "supabase", "migrations",
+  "20261218200000_karvault_review2_fixes.sql"), "utf8");
+
+test("security2: helper functions revoked from public/anon", () => {
+  for (const fn of ["is_group_member(uuid)", "shares_group_with(uuid)",
+      "can_see_trip(uuid)", "car_shared_with_me(uuid)",
+      "is_group_car(uuid, uuid)", "expense_car_ok(uuid, uuid)",
+      "car_in_my_group_history(uuid)", "profile_in_my_group_history(uuid)",
+      "is_member_of(uuid, uuid)", "is_driver_of(uuid, uuid)",
+      "is_group_owner(uuid)", "trip_record_ok(uuid, uuid, uuid)",
+      "expense_record_ok(uuid, uuid, uuid)", "passenger_ok(uuid, uuid)",
+      "can_see_expense(uuid)", "on_group_member_removed()"]) {
+    includes(MIG2, "revoke all on function public." + fn + " from public, anon",
+      "revoked: " + fn);
+    includes(MIG2, "grant execute on function public." + fn + " to authenticated",
+      "authenticated keeps: " + fn);
+  }
+  includes(MIG2, "alter default privileges in schema public");
+  includes(MIG2, "revoke execute on functions from public");
+  // email_exists is the accepted submit-only trade-off: untouched.
+  notIncludes(MIG2, "revoke all on function public.email_exists");
+});
+
+test("security2: migration has cents rounding + join rate limit", () => {
+  for (const needle of ["total_cents", "extra_cents", "base_cents",
+      "join_request_log", "attempts >= 10", "pending_count >= 5",
+      "'rate_limited'", "'invalid'",
+      "revoke all on table public.join_request_log from public, anon, authenticated"])
+    includes(MIG2, needle, "migration contains: " + needle);
+});
+
+test("security2: expense shares are whole cents summing to amount", async () => {
+  const app = await makeApp();
+  app.kv.showView("expenses", { skipRefresh: true });
+  const sel = app.$("expGroup"); sel.value = "g1"; await app.change(sel);
+  const form = app.$("expenseForm");
+  app.setField(form, "amount", "100");
+  app.setField(form, "car_id", "");
+  await app.submit(form);
+  const shares = app.db.tables.expense_participants
+    .map((r) => r.share).sort((a, b) => b - a);
+  eq(JSON.stringify(shares), JSON.stringify([33.34, 33.33, 33.33]),
+    "100 split 3 ways in whole cents");
+  eq(Math.round(shares.reduce((a, b) => a + b, 0) * 100), 10000,
+    "shares sum exactly to the amount");
+});
+
+test("security2: account deletion aborts if document files fail", async () => {
+  const app = await makeApp({
+    storageRemoveError: "storage unavailable",
+    tables: { documents: [
+      { id: "d1", owner_id: "u1", car_id: "car1", name: "Insurance",
+        storage_path: "u1/ins.pdf", created_at: "2026-12-12T10:00:00Z" } ] }
+  });
+  app.kv.showView("account", { skipRefresh: true });
+  const form = app.$("deleteAccountForm");
+  app.setField(form, "password", "secret1");
+  app.setField(form, "confirm", "DELETE");
+  await app.submit(form);
+  assert(app.db.tables.cars.some((c) => c.owner_id === "u1"),
+    "cars kept: deletion aborted");
+  assert(!app.db.calls.some((c) => c[0] === "rpc" && c[1] === "delete_my_account"),
+    "delete RPC never called");
+  includes(app.toastText(), "account not deleted");
+});
+
+test("security2: no non-transactional fallbacks remain", async () => {
+  for (const f of ["auth", "cars", "documents", "expenses", "groups",
+                   "shared", "trips"]) {
+    const src = fs.readFileSync(path.join(ROOT, "js", f + ".js"), "utf8");
+    notIncludes(src, "PGRST202", f + ".js has no RPC-missing fallback");
+  }
+  const app = await makeApp({ missingRpc: ["create_expense", "create_group"] });
+  app.kv.showView("expenses", { skipRefresh: true });
+  const form = app.$("expenseForm");
+  app.setField(form, "amount", "50");
+  await app.submit(form);
+  eq(app.db.tables.expenses.length, 0,
+    "expense not saved by direct insert when RPC fails");
+  app.kv.showView("groups", { skipRefresh: true });
+  const gform = app.$("groupForm");
+  app.setField(gform, "name", "Nope");
+  app.setField(gform, "car_id", "car1");
+  await app.submit(gform);
+  eq(app.db.tables.groups.length, 1,
+    "group not created by direct inserts when RPC fails");
+});
+
+test("security2: join attempts are rate-limited", async () => {
+  const now = new Date().toISOString();
+  const app = await makeApp({ tables: {
+    groups: [{ id: "g9", name: "Friends", owner_id: "u2",
+      invite_code: "FRIEND", created_at: "2026-12-12T10:00:00Z" }],
+    group_members: [{ id: "m9", group_id: "g9", user_id: "u2",
+      role: "owner", is_driver: true }],
+    group_cars: [],
+    join_request_log: Array.from({ length: 10 }, (_, i) =>
+      ({ id: "jl" + i, user_id: "u1", created_at: now }))
+  } });
+  app.kv.showView("groups", { skipRefresh: true });
+  const form = app.$("joinForm");
+  app.setField(form, "code", "FRIEND");
+  await app.submit(form);
+  includes(app.toastText(), "Too many join attempts");
+  assert(!app.db.tables.group_members.some((m) => m.user_id === "u1"),
+    "no request recorded while rate-limited");
+});
+
+test("security2: schema snapshot matches final state", () => {
+  const snap = fs.readFileSync(path.join(ROOT, "supabase-schema.sql"), "utf8");
+  for (const needle of ["expense_participants", "public.settlements",
+      "request_join_group", "trip_record_ok", "join_request_log",
+      "trips_distance_nonnegative", "delete_my_account",
+      "20261218200000_karvault_review2_fixes.sql",
+      "migrations are the source of truth"])
+    includes(snap, needle, "snapshot contains: " + needle);
 });

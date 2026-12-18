@@ -1,7 +1,7 @@
 /* KarVault expenses: splitting, settle-up, settlements. */
-import { carFullLabel } from "./cars.js?v=202612181930";
-import { groupCars, groupMembers, ownerCarLabel } from "./groups.js?v=202612181930";
-import { $, CATEGORIES, data, esc, eur, expenseCarFilter, fmtDate, mainMsg, me, nameOf, refresh, sb, setExpenseCarFilter, todayISO } from "./shared.js?v=202612181930";
+import { carFullLabel } from "./cars.js?v=202612182000";
+import { groupCars, groupMembers, ownerCarLabel } from "./groups.js?v=202612182000";
+import { $, CATEGORIES, data, esc, eur, expenseCarFilter, fmtDate, mainMsg, me, nameOf, refresh, sb, setExpenseCarFilter, todayISO } from "./shared.js?v=202612182000";
 
 export const groupExpenses = (gid) => data.expenses.filter((x) => x.group_id === gid);
 
@@ -210,8 +210,9 @@ export function renderExpenses() {
       return;
     }
     // RPC inserts the expense + participant snapshot in one
-    // transaction; fall back to a plain insert if it has not landed.
-    let { error } = await sb.rpc("create_expense", {
+    // transaction. No direct-insert fallback: it would skip the
+    // snapshot and break historical settle-up.
+    const { error } = await sb.rpc("create_expense", {
       p_group_id: f.get("group_id") || null,
       p_car_id: f.get("car_id") || null,
       p_paid_by: f.get("paid_by"),        // attribution: who PAID
@@ -220,18 +221,6 @@ export function renderExpenses() {
       p_note: f.get("note").trim() || null,
       p_expense_date: f.get("expense_date")
     });
-    if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
-      ({ error } = await sb.from("expenses").insert({
-        group_id: f.get("group_id") || null,
-        car_id: f.get("car_id") || null,
-        paid_by: f.get("paid_by"),
-        created_by: me.id,                  // who logged it (audit only)
-        category: f.get("category"),
-        amount: Number(f.get("amount")),
-        note: f.get("note").trim() || null,
-        expense_date: f.get("expense_date")
-      }));
-    }
     if (error) return mainMsg(error.message, "error");
     await refresh("Expense saved.");
   };

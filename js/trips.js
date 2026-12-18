@@ -1,7 +1,7 @@
 /* KarVault trips: rotation logic, trip list and logging. */
-import { carLabel } from "./cars.js?v=202612181930";
-import { groupCars, groupMembers, isDriverIn, ownerCarLabel } from "./groups.js?v=202612181930";
-import { $, carRotationReady, data, esc, fmtDate, groupTrips, mainMsg, me, nameOf, refresh, sb, showView, todayISO } from "./shared.js?v=202612181930";
+import { carLabel } from "./cars.js?v=202612182000";
+import { groupCars, groupMembers, isDriverIn, ownerCarLabel } from "./groups.js?v=202612182000";
+import { $, carRotationReady, data, esc, fmtDate, groupTrips, mainMsg, me, nameOf, refresh, sb, showView, todayISO } from "./shared.js?v=202612182000";
 
 /* Fair rotation by distance: among the people going, whoever has driven
    fewest kilometres on shared trips drives next; ties go to fewest trips,
@@ -268,25 +268,15 @@ export async function onAddTrip(e) {
     row.car_id = carId;
     row.note = (f.get("note") || "").trim() || null;
   }
-  // One transaction (trip + passengers) via RPC; fall back to the old
-  // two-step insert only if the migration has not landed yet.
-  let { error } = await sb.rpc("create_trip", {
+  // One transaction (trip + passengers) via RPC. No two-step
+  // fallback: it could save a trip without its passengers.
+  const { error } = await sb.rpc("create_trip", {
     p_group_id: row.group_id, p_driver_id: row.driver_id,
     p_car_id: carRotationReady ? row.car_id : null,
     p_destination: row.destination, p_distance_km: row.distance_km,
     p_trip_date: row.trip_date,
     p_note: carRotationReady ? row.note : null,
     p_passengers: passengers });
-  if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
-    const ins = await sb.from("trips").insert(row).select().single();
-    if (ins.error) return mainMsg(ins.error.message, "error");
-    if (passengers.length) {
-      const { error: pErr } = await sb.from("trip_passengers")
-        .insert(passengers.map((user_id) => ({ trip_id: ins.data.id, user_id })));
-      if (pErr) return mainMsg("Trip saved, but passengers failed: " + pErr.message, "error");
-    }
-    error = null;
-  }
   if (error) return mainMsg(error.message, "error");
   await refresh("Trip saved. 🚗");
 }
