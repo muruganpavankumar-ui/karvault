@@ -24,7 +24,7 @@ let me = null;          // auth user
 let profile = null;
 let data = { cars: [], dates: [], documents: [], expenses: [], groups: [],
              members: [], profiles: {}, trips: [], passengers: [],
-             groupCars: [], linkedCars: {} };
+             groupCars: [], linkedCars: {}, expenseParticipants: [] };
 let carRotationReady = false; // group_cars table + trips.car_id exist
 let currentView = "home";
 let pendingConfirmEmail = ""; // email awaiting confirmation (resend target)
@@ -566,7 +566,15 @@ async function loadAll() {
     if (!ec.error) (ec.data || []).forEach((c) => { data.linkedCars[c.id] = c; });
   }
 
+  // Expense participant snapshots: who shared each group expense when
+  // it was created. Missing table (migration lag) = fall back to
+  // current membership in settle-up.
+  data.expenseParticipants = [];
+  const ep = await sb.from("expense_participants").select("*");
+  if (!ep.error) data.expenseParticipants = ep.data || [];
+
   const ids = new Set([me.id]);
+  data.expenseParticipants.forEach((r) => ids.add(r.user_id));
   data.members.forEach((m) => ids.add(m.user_id));
   data.trips.forEach((t) => ids.add(t.driver_id));
   data.expenses.forEach((x) => ids.add(x.paid_by));
@@ -654,15 +662,43 @@ function whichCarNext(gid, goingIds) {
   return scored[0];
 }
 
-/* Settle-up for a group: equal split of every group expense between the
-   current members; paid_by is credited, everyone owes their share. */
+/* Participants snapshotted when an expense was created; null for
+   expenses from before snapshots existed. */
+function expenseSnapshot(expenseId) {
+  const rows = (data.expenseParticipants || [])
+    .filter((r) => r.expense_id === expenseId);
+  return rows.length ? rows : null;
+}
+/* My share of an expense: the snapshot share if there is one (history
+   never re-splits when people join/leave), else today's membership. */
+function myExpenseShare(x) {
+  if (!x.group_id) return x.paid_by === me.id ? Number(x.amount) : 0;
+  const snap = expenseSnapshot(x.id);
+  if (snap) {
+    const mine = snap.find((r) => r.user_id === me.id);
+    return mine ? Number(mine.share) : 0;
+  }
+  const n = groupMembers(x.group_id).length || 1;
+  return Number(x.amount) / n;
+}
+
+/* Settle-up for a group: each expense is split between the people who
+   shared it when it was created (snapshot); older expenses without a
+   snapshot fall back to current members. paid_by is credited. */
 function groupBalances(gid) {
   const members = groupMembers(gid).map((m) => m.user_id);
   const bal = {}; members.forEach((id) => { bal[id] = 0; });
-  if (!members.length) return bal;
   for (const x of groupExpenses(gid)) {
-    const share = Number(x.amount) / members.length;
-    members.forEach((id) => { bal[id] -= share; });
+    const snap = expenseSnapshot(x.id);
+    if (snap) {
+      snap.forEach((r) => {
+        if (bal[r.user_id] === undefined) bal[r.user_id] = 0;
+        bal[r.user_id] -= Number(r.share);
+      });
+    } else if (members.length) {
+      const share = Number(x.amount) / members.length;
+      members.forEach((id) => { bal[id] -= share; });
+    }
     if (bal[x.paid_by] === undefined) bal[x.paid_by] = 0;
     bal[x.paid_by] += Number(x.amount);
   }
@@ -1159,13 +1195,26 @@ async function onAddTrip(e) {
     row.car_id = carId;
     row.note = (f.get("note") || "").trim() || null;
   }
-  const { data: trip, error } = await sb.from("trips").insert(row).select().single();
-  if (error) return mainMsg(error.message, "error");
-  if (passengers.length) {
-    const { error: pErr } = await sb.from("trip_passengers")
-      .insert(passengers.map((user_id) => ({ trip_id: trip.id, user_id })));
-    if (pErr) return mainMsg("Trip saved, but passengers failed: " + pErr.message, "error");
+  // One transaction (trip + passengers) via RPC; fall back to the old
+  // two-step insert only if the migration has not landed yet.
+  let { error } = await sb.rpc("create_trip", {
+    p_group_id: row.group_id, p_driver_id: row.driver_id,
+    p_car_id: carRotationReady ? row.car_id : null,
+    p_destination: row.destination, p_distance_km: row.distance_km,
+    p_trip_date: row.trip_date,
+    p_note: carRotationReady ? row.note : null,
+    p_passengers: passengers });
+  if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
+    const ins = await sb.from("trips").insert(row).select().single();
+    if (ins.error) return mainMsg(ins.error.message, "error");
+    if (passengers.length) {
+      const { error: pErr } = await sb.from("trip_passengers")
+        .insert(passengers.map((user_id) => ({ trip_id: ins.data.id, user_id })));
+      if (pErr) return mainMsg("Trip saved, but passengers failed: " + pErr.message, "error");
+    }
+    error = null;
   }
+  if (error) return mainMsg(error.message, "error");
   await refresh("Trip saved. 🚗");
 }
 
@@ -1288,7 +1337,11 @@ function renderCar() {
   document.querySelectorAll("[data-del-doc]").forEach((b) => {
     b.onclick = async () => {
       if (!confirm("Delete this document?")) return;
-      await sb.storage.from("documents").remove([b.dataset.path]);
+      const { error: rmErr } = await sb.storage.from("documents")
+        .remove([b.dataset.path]);
+      if (rmErr) return mainMsg(
+        "Could not delete the file, so the document was kept: " +
+        rmErr.message, "error");
       const { error } = await sb.from("documents").delete().eq("id", b.dataset.delDoc);
       if (error) return mainMsg(error.message, "error");
       await refresh("Document deleted.");
@@ -1296,10 +1349,22 @@ function renderCar() {
   });
 }
 
+const DOC_MAX_BYTES = 10 * 1024 * 1024; // matches the bucket limit
+const DOC_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif",
+                   "image/heic", "image/heif", "application/pdf"];
 async function onUploadDoc(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  const file = f.get("file");
+  const fileInput = e.target.querySelector('[name="file"]');
+  const file = (fileInput && fileInput.files && fileInput.files[0]) ||
+    f.get("file");
+  if (!file || !file.size) return mainMsg("Choose a file first.", "error");
+  if (file.size > DOC_MAX_BYTES)
+    return mainMsg("That file is over 10 MB — documents must be 10 MB or smaller.", "error");
+  // Some phones report no MIME type for HEIC; fall back to extension.
+  const extOk = /\.(jpe?g|png|webp|gif|heic|heif|pdf)$/i.test(file.name || "");
+  if (!DOC_TYPES.includes(file.type) && !(file.type === "" && extOk))
+    return mainMsg("Only photos (JPEG, PNG, WebP, HEIC) and PDFs can be uploaded.", "error");
   const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const path = me.id + "/" + Date.now() + "-" + safe;
   const { error: upErr } = await sb.storage.from("documents").upload(path, file);
@@ -1307,7 +1372,11 @@ async function onUploadDoc(e) {
   const { error } = await sb.from("documents").insert({
     owner_id: me.id, car_id: data.cars[0] ? data.cars[0].id : null,
     name: f.get("name").trim(), storage_path: path });
-  if (error) return mainMsg(error.message, "error");
+  if (error) {
+    // Don't leave an orphaned file behind a failed row insert.
+    await sb.storage.from("documents").remove([path]);
+    return mainMsg(error.message, "error");
+  }
   await refresh("Document uploaded.");
 }
 
@@ -1315,11 +1384,7 @@ function renderExpenses() {
   const month = todayISO().slice(0, 7);
   const mine = data.expenses.filter((x) => x.expense_date.startsWith(month));
   const monthTotal = mine.reduce((s, x) => s + Number(x.amount), 0);
-  const myShare = mine.reduce((s, x) => {
-    if (!x.group_id) return s + (x.paid_by === me.id ? Number(x.amount) : 0);
-    const n = groupMembers(x.group_id).length || 1;
-    return s + Number(x.amount) / n;
-  }, 0);
+  const myShare = mine.reduce((s, x) => s + myExpenseShare(x), 0);
 
   const settleBlocks = data.groups.map((g) => {
     const bal = groupBalances(g.id);
@@ -1353,11 +1418,10 @@ function renderExpenses() {
     : data.expenses.filter((x) => (x.car_id || "") === expenseCarFilter);
   const rows = visibleExpenses.slice(0, 30).map((x) => {
     const g = data.groups.find((gr) => gr.id === x.group_id);
-    const n = g ? (groupMembers(g.id).length || 1) : 1;
     return `<div class="row"><div>
       <strong>${eur(x.amount)} · ${esc(x.category)}</strong>
       <div class="sub">${fmtDate(x.expense_date)} · paid by ${esc(nameOf(x.paid_by))}
-      ${g ? " · " + esc(g.name) + " · your share " + eur(Number(x.amount) / n) : " · personal"}
+      ${g ? " · " + esc(g.name) + " · your share " + eur(myExpenseShare(x)) : " · personal"}
       · ${esc(expenseCarLabel(x))}
       ${x.note ? " · " + esc(x.note) : ""}</div></div>
       ${(x.created_by === me.id || x.paid_by === me.id)
@@ -1428,16 +1492,29 @@ function renderExpenses() {
       $("expCar").focus();
       return;
     }
-    const { error } = await sb.from("expenses").insert({
-      group_id: f.get("group_id") || null,
-      car_id: f.get("car_id") || null,
-      paid_by: f.get("paid_by"),          // attribution: who PAID
-      created_by: me.id,                    // who logged it (audit only)
-      category: f.get("category"),
-      amount: Number(f.get("amount")),
-      note: f.get("note").trim() || null,
-      expense_date: f.get("expense_date")
+    // RPC inserts the expense + participant snapshot in one
+    // transaction; fall back to a plain insert if it has not landed.
+    let { error } = await sb.rpc("create_expense", {
+      p_group_id: f.get("group_id") || null,
+      p_car_id: f.get("car_id") || null,
+      p_paid_by: f.get("paid_by"),        // attribution: who PAID
+      p_category: f.get("category"),
+      p_amount: Number(f.get("amount")),
+      p_note: f.get("note").trim() || null,
+      p_expense_date: f.get("expense_date")
     });
+    if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
+      ({ error } = await sb.from("expenses").insert({
+        group_id: f.get("group_id") || null,
+        car_id: f.get("car_id") || null,
+        paid_by: f.get("paid_by"),
+        created_by: me.id,                  // who logged it (audit only)
+        category: f.get("category"),
+        amount: Number(f.get("amount")),
+        note: f.get("note").trim() || null,
+        expense_date: f.get("expense_date")
+      }));
+    }
     if (error) return mainMsg(error.message, "error");
     await refresh("Expense saved.");
   };
@@ -1738,24 +1815,34 @@ async function onCreateGroup(e) {
   if (!data.cars.some((c) => c.id === carId))
     return mainMsg("Choose which of your cars to connect to this group.", "error");
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { data: group, error } = await sb.from("groups")
-      .insert({ name, owner_id: me.id, invite_code: makeInviteCode() })
-      .select().single();
+    // One transaction: group + owner membership + connected car.
+    let { error } = await sb.rpc("create_group", {
+      p_name: name, p_car_id: carId, p_invite_code: makeInviteCode() });
+    if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
+      // Migration not landed yet: old three-step create with rollback.
+      const ins = await sb.from("groups")
+        .insert({ name, owner_id: me.id, invite_code: makeInviteCode() })
+        .select().single();
+      if (ins.error) {
+        if (ins.error.code === "23505") continue; // code clash — retry
+        return mainMsg(ins.error.message, "error");
+      }
+      const group = ins.data;
+      const { error: mErr } = await sb.from("group_members")
+        .insert({ group_id: group.id, user_id: me.id, role: "owner" });
+      if (mErr) return mainMsg(mErr.message, "error");
+      const { error: cErr } = await sb.from("group_cars")
+        .insert({ group_id: group.id, car_id: carId, owner_id: me.id });
+      if (cErr) {
+        await sb.from("groups").delete().eq("id", group.id);
+        return mainMsg("Group not created — your car could not be connected: " +
+          cErr.message, "error");
+      }
+      error = null;
+    }
     if (error) {
       if (error.code === "23505") continue; // invite code clash — retry
       return mainMsg(error.message, "error");
-    }
-    const { error: mErr } = await sb.from("group_members")
-      .insert({ group_id: group.id, user_id: me.id, role: "owner" });
-    if (mErr) return mainMsg(mErr.message, "error");
-    const { error: cErr } = await sb.from("group_cars")
-      .insert({ group_id: group.id, car_id: carId, owner_id: me.id });
-    if (cErr) {
-      // A group must start with the creator's car connected; roll back
-      // the just-created group rather than leaving it car-less.
-      await sb.from("groups").delete().eq("id", group.id);
-      return mainMsg("Group not created — your car could not be connected: " +
-        cErr.message, "error");
     }
     await refresh("Group created and your car is connected — share the invite link below. 🎉", "groups");
     return;

@@ -24,7 +24,7 @@ function makeDb(seed) {
   const tables = {
     profiles: [], cars: [], car_dates: [], documents: [], expenses: [],
     groups: [], group_members: [], trips: [], trip_passengers: [],
-    group_cars: []
+    group_cars: [], expense_participants: []
   };
   for (const [k, rows] of Object.entries(seed.tables || {}))
     tables[k] = clone(rows);
@@ -296,6 +296,74 @@ function makeRpc(seed, db, auth) {
       }
       return { data: null, error: null };
     }
+    const memberOf = (gid, uid) => db.tables.group_members.some((m) =>
+      m.group_id === gid && m.user_id === uid);
+    const driverOf = (gid, uid) => db.tables.group_members.some((m) =>
+      m.group_id === gid && m.user_id === uid && m.is_driver !== false);
+    const groupCar = (gid, cid) => db.tables.group_cars.some((r) =>
+      r.group_id === gid && r.car_id === cid);
+    const ownCar = (cid) => db.tables.cars.some((c) =>
+      c.id === cid && c.owner_id === me.id);
+    if (name === "create_expense") {
+      const gid = args.p_group_id || null;
+      const ok = gid
+        ? memberOf(gid, me.id) && memberOf(gid, args.p_paid_by) &&
+          (!args.p_car_id || groupCar(gid, args.p_car_id))
+        : args.p_paid_by === me.id && (!args.p_car_id || ownCar(args.p_car_id));
+      if (!ok) return { data: null,
+        error: { message: "That payer or car does not belong to this expense" } };
+      const x = { id: nextId("expenses"), group_id: gid,
+        car_id: args.p_car_id || null, paid_by: args.p_paid_by,
+        created_by: me.id, category: args.p_category,
+        amount: args.p_amount, note: args.p_note || null,
+        expense_date: args.p_expense_date, created_at: "2026-12-18T10:00:00Z" };
+      db.tables.expenses.push(x);
+      if (gid) {
+        const members = db.tables.group_members.filter((m) => m.group_id === gid);
+        members.forEach((m) => db.tables.expense_participants.push({
+          expense_id: x.id, user_id: m.user_id,
+          share: args.p_amount / members.length }));
+      }
+      return { data: clone(x), error: null };
+    }
+    if (name === "create_trip") {
+      const gid = args.p_group_id || null;
+      const passengers = args.p_passengers || [];
+      const ok = gid
+        ? memberOf(gid, me.id) && driverOf(gid, args.p_driver_id) &&
+          (!args.p_car_id || groupCar(gid, args.p_car_id))
+        : args.p_driver_id === me.id && (!args.p_car_id || ownCar(args.p_car_id));
+      if (!ok) return { data: null,
+        error: { message: "That driver or car does not belong to this trip" } };
+      if (passengers.some((pid) => pid === args.p_driver_id ||
+          (gid ? !memberOf(gid, pid) : pid !== me.id)))
+        return { data: null,
+          error: { message: "A passenger does not belong to this trip" } };
+      const t = { id: nextId("trips"), group_id: gid,
+        driver_id: args.p_driver_id, car_id: args.p_car_id || null,
+        destination: args.p_destination, distance_km: args.p_distance_km,
+        trip_date: args.p_trip_date, note: args.p_note || null,
+        created_by: me.id, created_at: "2026-12-18T10:00:00Z" };
+      db.tables.trips.push(t);
+      passengers.forEach((uid) => db.tables.trip_passengers.push(
+        { trip_id: t.id, user_id: uid }));
+      return { data: clone(t), error: null };
+    }
+    if (name === "create_group") {
+      if (!ownCar(args.p_car_id)) return { data: null,
+        error: { message: "Connect one of your own cars to the group" } };
+      if (db.tables.groups.some((g) => g.invite_code === args.p_invite_code))
+        return { data: null, error: { code: "23505",
+          message: "duplicate key value violates unique constraint" } };
+      const g = { id: nextId("groups"), name: args.p_name, owner_id: me.id,
+        invite_code: args.p_invite_code, created_at: "2026-12-18T10:00:00Z" };
+      db.tables.groups.push(g);
+      db.tables.group_members.push({ id: nextId("member"), group_id: g.id,
+        user_id: me.id, role: "owner", is_driver: true });
+      db.tables.group_cars.push({ id: nextId("gc"), group_id: g.id,
+        car_id: args.p_car_id, owner_id: me.id });
+      return { data: clone(g), error: null };
+    }
     return { data: null, error: { code: "PGRST202", message: "unknown rpc " + name } };
   };
 }
@@ -349,8 +417,10 @@ async function makeApp(seedOver, url) {
     rpc: makeRpc(seed, db, auth),
     auth,
     storage: { from: () => ({
-      upload: async (p) => { storageCalls.push(["upload", p]); return { error: null }; },
-      remove: async (ps) => { storageCalls.push(["remove", ps]); return { error: null }; },
+      upload: async (p) => { storageCalls.push(["upload", p]);
+        return { error: seed.storageUploadError ? { message: seed.storageUploadError } : null }; },
+      remove: async (ps) => { storageCalls.push(["remove", ps]);
+        return { error: seed.storageRemoveError ? { message: seed.storageRemoveError } : null }; },
       createSignedUrl: async (p) => ({ data: { signedUrl: "https://files.example/" + p }, error: null })
     }) }
   };
