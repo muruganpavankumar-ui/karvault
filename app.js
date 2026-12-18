@@ -87,12 +87,6 @@ function showToast(content, kind, opts) {
   return toast;
 }
 function setMsg(el, text, kind) {
-  // Inline register-email hint: live guidance beside the field.
-  if (el && el.id === "registerEmailHint") {
-    el.textContent = text || "";
-    el.className = "msg small" + (kind ? " " + kind : "");
-    return;
-  }
   const source = (el && el.id) || "mainMsg";
   if (!text) { clearMsgsFrom(source); return; }
   showToast(text, kind, { source });
@@ -178,7 +172,6 @@ async function boot() {
   $("resetForm").onsubmit = onResetPassword;
   $("resendConfirmBtn").onclick = () => resendConfirmation(pendingConfirmEmail);
   $("confirmBackBtn").onclick = () => switchAuthTab(true);
-  watchEmail("registerForm", "registerEmailHint", false);
   $("accountBtn").onclick = () => showView("account");
   $("logoutBtn").onclick = async () => {
     try { localStorage.removeItem("karvaultLastView"); } catch (e) {}
@@ -223,36 +216,6 @@ async function boot() {
   sb.auth.onAuthStateChange(async (event, session) => {
     if (event === "PASSWORD_RECOVERY") { showResetForm(); return; }
     if (session && !me && !recovering && !linkError) await enterApp(session.user);
-  });
-}
-
-/* As soon as a valid-looking email is typed, check whether an
-   account exists and guide the user to the right tab. */
-function watchEmail(formId, hintId, isLogin) {
-  const input = document.querySelector("#" + formId + ' input[name="email"]');
-  const hint = $(hintId);
-  let timer = null, lastChecked = "";
-  input.addEventListener("input", () => {
-    clearTimeout(timer);
-    const email = input.value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setMsg(hint, ""); return; }
-    timer = setTimeout(async () => {
-      if (email === lastChecked) return;
-      lastChecked = email;
-      const { data, error } = await sb.rpc("email_exists", { check_email: email });
-      if (error || input.value.trim() !== email) return;
-      hint.className = "msg small " + ((isLogin ? data : !data) ? "ok" : "error");
-      if (isLogin) {
-        hint.innerHTML = data
-          ? ""
-          : 'No account with this email yet — <button type="button" class="linklike" data-act="register">Register</button> to register.';
-      } else {
-        hint.innerHTML = data
-          ? 'This email already has an account — <button type="button" class="linklike" data-act="login">Log in</button> instead, or <button type="button" class="linklike" data-act="forgot">Forgot password?</button>'
-          : "Email available — you can register.";
-      }
-      wireAuthActions(hint, email);
-    }, 500);
   });
 }
 
@@ -386,11 +349,19 @@ async function onRegister(e) {
       "error");
   if (car.year !== null && (!Number.isInteger(car.year) || car.year < 1950 || car.year > 2100))
     return setMsg($("authMsg"), "Enter a valid car year, or leave it blank.", "error");
+  const email = f.get("email").trim();
+  // Account-existence check runs once, on submit only — never while
+  // typing, so the register form cannot be used to probe addresses.
+  const { data: emailExists } = await sb.rpc("email_exists",
+    { check_email: email });
+  if (emailExists)
+    return setAuthMsg("That email already has an account — " +
+      actBtn("login", "Log in") + " instead, or " +
+      actBtn("forgot", "Forgot password?"), "error", email);
   const pending = { name: f.get("name").trim(), car: carStarted ? car : null };
   // Kept locally so the optional car is still added if email confirmation
   // means the first real session only starts at first login.
   localStorage.setItem("carCrewPending", JSON.stringify(pending));
-  const email = f.get("email").trim();
   localStorage.setItem("karvaultPendingConfirmEmail", email);
 
   const { data, error } = await sb.auth.signUp({

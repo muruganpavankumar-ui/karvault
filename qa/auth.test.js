@@ -75,17 +75,23 @@ test("auth: registering an existing email offers Log in / Forgot password", asyn
   assert(app.q('#toastStack [data-act="forgot"]'), "forgot action present");
 });
 
-test("auth: email-exists hint while typing on Register", async () => {
+test("auth: no email-exists check while typing on Register; checked once on submit", async () => {
   const app = await makeApp(loggedOut);
   const input = app.q('#registerForm input[name="email"]');
   input.value = "pavan@example.com";
   input.dispatchEvent(new app.window.Event("input", { bubbles: true }));
-  await app.fireTimers(500);
-  includes(app.$("registerEmailHint").textContent, "already has an account");
-  input.value = "fresh@example.com";
-  input.dispatchEvent(new app.window.Event("input", { bubbles: true }));
-  await app.fireTimers(500);
-  includes(app.$("registerEmailHint").textContent, "Email available");
+  await app.fireTimers(1000);
+  assert(!app.db.calls.some((c) => c[0] === "rpc" && c[1] === "email_exists"),
+    "no email_exists RPC while typing");
+  eq(app.$("registerEmailHint"), null, "no live hint element");
+  const form = fillRegister(app, { name: "Pavan", email: "pavan@example.com", password: "secret1" });
+  await app.submit(form);
+  eq(app.db.calls.filter((c) => c[0] === "rpc" && c[1] === "email_exists").length, 1,
+    "email_exists checked exactly once on submit");
+  includes(app.toastText(), "already has an account");
+  assert(app.q('#toastStack [data-act="login"]'), "login action present");
+  assert(app.q('#toastStack [data-act="forgot"]'), "forgot action present");
+  assert(!app.auth.calls.some((c) => c[0] === "signUp"), "signUp not attempted");
 });
 
 test("auth: login with wrong password shows invalid-credentials + Register", async () => {
