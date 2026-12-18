@@ -1,12 +1,12 @@
 /* KarVault trips: rotation logic, trip list and logging. */
-import { carLabel } from "./cars.js?v=202612182100";
-import { groupCars, groupMembers, isDriverIn, ownerCarLabel } from "./groups.js?v=202612182100";
-import { $, carRotationReady, data, esc, fmtDate, formPanel, groupTrips, mainMsg, me, nameOf, panelBody, panelBtn, refresh, sb, showView, todayISO, wireFormPanels } from "./shared.js?v=202612182100";
+import { carLabel } from "./cars.js?v=202612182200";
+import { groupCars, groupMembers, isDriverIn, ownerCarLabel } from "./groups.js?v=202612182200";
+import { $, carRotationReady, data, esc, fmtDate, formPanel, groupTrips, mainMsg, me, nameOf, panelBody, panelBtn, refresh, sb, showView, todayISO, wireFormPanels } from "./shared.js?v=202612182200";
 
-/* Fair rotation by distance: among the people going, whoever has driven
-   fewest kilometres on shared trips drives next; ties go to fewest trips,
-   then whoever drove longest ago. Trips without a distance count as 0 km
-   but still count as a trip, so old records keep working. */
+/* Fair rotation by trip count: among the people going, whoever has
+   driven fewest shared trips drives next; ties go to whoever drove
+   longest ago (never driven first). Kilometres are shown for info
+   only — distance is optional, so it never decides the pick. */
 export function whoDrivesNext(gid, goingIds) {
   const trips = groupTrips(gid);
   const drivers = goingIds.filter((id) => isDriverIn(gid, id));
@@ -18,7 +18,7 @@ export function whoDrivesNext(gid, goingIds) {
     const km = mine.reduce((sum, t) => sum + Number(t.distance_km || 0), 0);
     return { id, count: mine.length, km, last };
   });
-  scored.sort((a, b) => a.km - b.km || a.count - b.count || a.last - b.last);
+  scored.sort((a, b) => a.count - b.count || a.last - b.last);
   return scored[0];
 }
 
@@ -32,9 +32,10 @@ export function carUsage(gid, carId) {
 }
 export const fmtKm = (km) => (Math.round(Number(km || 0) * 10) / 10) + " km";
 
-/* Fair car rotation by distance: among linked cars whose owner is going
-   (all linked cars if nobody ticked), the car driven fewest kilometres on
-   group trips is next; ties go to fewest uses, then longest ago. */
+/* Fair car rotation by trip count: among linked cars whose owner is
+   going (all linked cars if nobody ticked), the car used fewest times
+   on group trips is next; ties go to longest ago / never used.
+   Kilometres are info only, never the decider. */
 export function whichCarNext(gid, goingIds) {
   let cars = groupCars(gid);
   if (goingIds && goingIds.length) {
@@ -43,7 +44,7 @@ export function whichCarNext(gid, goingIds) {
   }
   if (!cars.length) return null;
   const scored = cars.map((r) => ({ ...r, ...carUsage(gid, r.car_id) }));
-  scored.sort((a, b) => a.km - b.km || a.count - b.count ||
+  scored.sort((a, b) => a.count - b.count ||
     String(a.last || "").localeCompare(String(b.last || "")));
   return scored[0];
 }
@@ -226,12 +227,12 @@ export function renderTrips() {
       const nextCar = whichCarNext(gid, going);
       $("nextResult").innerHTML = (nextCar
         ? `<span class="next-driver">Next car: ${esc(ownerCarLabel(nextCar))}</span> ` +
-          `<span class="muted">(${fmtKm(nextCar.km)} driven, used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"}` +
+          `<span class="muted">(used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"} · ${fmtKm(nextCar.km)} driven` +
           `${nextCar.last ? ", last " + fmtDate(nextCar.last) : ", never used yet"})</span><br>`
         : `<span class="muted">No cars linked to this group yet — members with a car can add it in the Groups tab. Members without one ride as passengers.</span><br>`) +
         (next
           ? `<span class="next-driver">${esc(nameOf(next.id))}</span> drives next ` +
-            `<span class="muted">(driven ${fmtKm(next.km)} on ${next.count} shared trip${next.count === 1 ? "" : "s"} in this group)</span>`
+            `<span class="muted">(driven ${next.count} shared trip${next.count === 1 ? "" : "s"} · ${fmtKm(next.km)} in this group)</span>`
           : `<span class="muted">Nobody going is marked as a driver in this group — a member can switch to driver in the Groups tab.</span>`);
       mainMsg("");
     };

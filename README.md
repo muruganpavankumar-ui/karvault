@@ -35,10 +35,10 @@ per due date.
 
 ### Shared trips, whose car next and who drives next
 - Each member who has a car can add it to the group (Groups tab). Fellow members see its make, model and registration; due dates and documents stay private. Members without a linked car are not in the car rotation and travel as passengers.
-- Log shared trips: which car was used, who drove, who came along, where you went, distance and a note.
-- Usage counts and kilometres per person and per car, with last-used dates.
-- A fair **"Next car"** pick among the cars whose owners are going, by **kilometres driven** on shared trips (then trip count, then longest ago). Perfect when three people each have a car and you take one car together.
-- A fair **"who drives next"** pick among the people going on the trip, also by kilometres driven (then trip count, then longest ago); passenger-only members are excluded.
+- Log shared trips: which car was used, who drove, who came along, where you went, optional distance and a note.
+- Usage counts and kilometres per person and per car, with last-used dates. Kilometres are shown for info only.
+- A fair **"Next car"** pick among the cars whose owners are going, by **trip count** — fewest uses first, then longest ago / never used. Perfect when three people each have a car and you take one car together.
+- A fair **"who drives next"** pick among the people going on the trip, also by trip count (fewest trips, then longest ago); passenger-only members are excluded.
 
 ### Shared expenses
 - Log fuel, parking, tolls, servicing and other car costs.
@@ -52,7 +52,7 @@ per due date.
 - **Website:** a fast, mobile-friendly web app that works on iPhone and Android browsers — no app store install needed. Add it to your home screen for an app-like experience.
 - **Accounts and data:** secured with row-level security, so your private car details, documents and expenses are only visible to you, and group data is only visible to group members.
 - **Invite links:** anyone with a group's invite link or code can request to join after registering; the group owner approves or declines each request in Groups, and pending people cannot see group data. Share links only with people you drive with. The owner can also reset the invite link — the old link and code stop working immediately, and existing members, trips and expenses are unaffected.
-- **Fair rotation:** whose car next and who drives next are decided by kilometres driven on shared trips (then trip count, then longest ago).
+- **Fair rotation:** whose car next and who drives next are decided by trip count (fewest trips, then longest ago). Distance is optional and never decides the pick.
 - **Settle up:** group expenses snapshot who shared them; recorded settle-up payments are kept as history and move balances back to zero.
 - **Account deletion:** Account tab → Delete account (password + type DELETE). Personal data and the login are deleted, groups are left with ownership transferred, and shared history is anonymised to “Former member”. See `privacy.html` and `terms.html`.
 

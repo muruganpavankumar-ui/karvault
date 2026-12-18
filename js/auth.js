@@ -1,6 +1,6 @@
 /* KarVault auth: boot, sign-in/register, email confirmation,
    password flows and account settings. */
-import { $, VIEWS, avatar, cfg, clearMsgsFrom, configured, data, dismissToast, esc, fmtDate, formPanel, justConfirmed, loadAll, mainMsg, me, pendingConfirmEmail, profile, renderAll, sb, setAppEntered, setJustConfirmed, setMe, setMsg, setPendingConfirmEmail, setPendingJoinCode, setProfile, setSb, showToast, showView, wireFormPanels } from "./shared.js?v=202612182100";
+import { $, VIEWS, avatar, cfg, clearMsgsFrom, configured, data, dismissToast, esc, fmtDate, formPanel, justConfirmed, loadAll, mainMsg, me, pendingConfirmEmail, profile, renderAll, sb, setAppEntered, setJustConfirmed, setMe, setMsg, setPendingConfirmEmail, setPendingJoinCode, setProfile, setSb, showToast, showView, wireFormPanels } from "./shared.js?v=202612182200";
 
 /* Auth message with clickable Log in / Register / Forgot password actions.
    Floats like every toast, but stays until an action or the close

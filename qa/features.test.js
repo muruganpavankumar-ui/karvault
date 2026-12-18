@@ -62,7 +62,7 @@ test("approval: pending user sees waiting state, can cancel, no group data", asy
     "request cancelled");
 });
 
-test("rotation: kilometres decide next car and driver, count breaks ties", async () => {
+test("rotation: trip count decides next car and driver, km is info only", async () => {
   const trip = (id, driver, car, km, date) => ({
     id, group_id: "g1", driver_id: driver, car_id: car, destination: "City",
     distance_km: km, trip_date: date, created_by: driver, note: null,
@@ -74,10 +74,10 @@ test("rotation: kilometres decide next car and driver, count breaks ties", async
     trip("t3", "u2", "car2", 10, "2026-12-12"),
     trip("t4", "u2", "car2", 10, "2026-12-13")
   ] } });
-  eq(app.kv.whichCarNext("g1", ["u1", "u2"]).car_id, "car2",
-    "fewest km car next despite more uses");
-  eq(app.kv.whoDrivesNext("g1", ["u1", "u2"]).id, "u2",
-    "fewest km driver next despite more trips");
+  eq(app.kv.whichCarNext("g1", ["u1", "u2"]).car_id, "car1",
+    "fewest uses car next despite more km");
+  eq(app.kv.whoDrivesNext("g1", ["u1", "u2"]).id, "u1",
+    "fewest trips driver next despite more km");
   app.kv.showView("trips", { skipRefresh: true });
   includes(app.$("view-trips").textContent, "200 km", "km shown in usage");
 });

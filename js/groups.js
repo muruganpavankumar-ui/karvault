@@ -1,8 +1,8 @@
 /* KarVault groups: membership, invite links, join approval,
    group cars and group management. */
-import { carLabel } from "./cars.js?v=202612182100";
-import { $, avatar, carRotationReady, data, esc, fmtDate, formPanel, mainMsg, me, nameOf, panelBody, panelBtn, pendingJoinCode, refresh, renderAll, sb, setPendingJoinCode, showView, wireFormPanels } from "./shared.js?v=202612182100";
-import { carUsage, fmtKm, whichCarNext } from "./trips.js?v=202612182100";
+import { carLabel } from "./cars.js?v=202612182200";
+import { $, avatar, carRotationReady, data, esc, fmtDate, formPanel, mainMsg, me, nameOf, panelBody, panelBtn, pendingJoinCode, refresh, renderAll, sb, setPendingJoinCode, showView, wireFormPanels } from "./shared.js?v=202612182200";
+import { carUsage, fmtKm, whichCarNext } from "./trips.js?v=202612182200";
 
 export const groupMembers = (gid) => data.members
   .filter((m) => m.group_id === gid && m.status !== "pending");
@@ -71,7 +71,7 @@ export function groupCarsBlock(g) {
   const noCarYet = membersWithoutCar(g);
   return `${rows || `<p class="empty">No cars linked yet. Members who have a car can add it here; members without one are passengers and are not in the car rotation.</p>`}
     ${nextCar ? `<p class="next-car-line">Next car: <strong>${esc(ownerCarLabel(nextCar))}</strong>
-      <span class="muted">(${fmtKm(nextCar.km)} driven, used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"}${nextCar.last
+      <span class="muted">(used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"} · ${fmtKm(nextCar.km)} driven${nextCar.last
         ? ", last " + fmtDate(nextCar.last) : ", never used yet"})</span></p>` : ""}
     ${noCarYet ? `<p class="muted small">No car connected to this group yet: ${esc(noCarYet)}</p>` : ""}
     ${addForm}`;
