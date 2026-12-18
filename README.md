@@ -10,6 +10,8 @@
 - Register with your name, email and password, confirm your email from the link sent to you, then log in. Adding a car at sign-up is optional: people without a car, including non-drivers, can join groups as passengers and add a car later if needed. If car details are provided at sign-up, they are saved while email confirmation is pending.
 - When you submit the register form, the app tells you if an account with that email already exists.
 - Forgot password flow by email if you ever get locked out.
+- Account settings to change your name, email or password, and in-app **account deletion** (Account tab → Delete account, password + type DELETE): personal data and the login are deleted, groups are left with ownership transferred, and shared history is anonymised to “Former member” so group balances stay correct.
+- [Privacy policy](privacy.html) and [terms of use](terms.html) are published on the site and linked from the footer and Account tab.
 
 ### Your car (private to you)
 - Car details are optional. Add make, model, registration and year at sign-up or later from **My car**; you can add more cars later.
@@ -27,19 +29,22 @@ per due date.
 ## Groups (for people who drive together)
 - Create a group and share the **invite link** (or join code) with the people you drive with regularly. The group creator must have at least one car on their account and chooses which car to connect to the group; people joining a group do not need a car — joining optionally asks which of their cars to connect to the group and whether they want to be a driver or passenger only (both changeable later in Groups; passenger-only members are excluded from who-drives-next and the driver picker).
 - When someone joins, their membership connects to their own account, so their trips and expenses are tracked properly.
-- Group owners can delete a group; members can leave.
+- Joining is **approval-based**: an invite link/code creates a join request, and the group owner approves or declines it in Groups. Pending people cannot see group data, and their chosen car links only on approval. Join requests are rate-limited in the database.
+- The owner can **reset the invite link** at any time — the old link and code stop working immediately; existing members, trips and expenses are unaffected.
+- Group owners can delete a group; members can leave (their car unlinks, past trips/expenses keep their name/car, and ownership passes to the longest-standing member).
 
 ### Shared trips, whose car next and who drives next
 - Each member who has a car can add it to the group (Groups tab). Fellow members see its make, model and registration; due dates and documents stay private. Members without a linked car are not in the car rotation and travel as passengers.
 - Log shared trips: which car was used, who drove, who came along, where you went, distance and a note.
-- Usage counts per person and per car, with last-used dates.
-- A fair **"Next car"** pick among the cars whose owners are going — the car used fewest times (then longest ago) goes next. Perfect when three people each have a car and you take one car together.
-- A fair **"who drives next"** pick among the people going on the trip, based on who has driven least.
+- Usage counts and kilometres per person and per car, with last-used dates.
+- A fair **"Next car"** pick among the cars whose owners are going, by **kilometres driven** on shared trips (then trip count, then longest ago). Perfect when three people each have a car and you take one car together.
+- A fair **"who drives next"** pick among the people going on the trip, also by kilometres driven (then trip count, then longest ago); passenger-only members are excluded.
 
 ### Shared expenses
 - Log fuel, parking, tolls, servicing and other car costs.
 - Every expense asks which car it is for — your own cars for personal expenses, the group's linked cars for shared ones, or "No car / general". History, a by-car monthly summary and a car filter keep multiple cars apart.
-- Expenses are attributed to **who paid**, split equally among group members, with a settle-up view showing who owes whom.
+- Expenses are attributed to **who paid** and split equally, with a settle-up view showing who owes whom. Each expense **snapshots its participants and shares at creation** (whole-cent shares that sum exactly to the amount), so someone joining or leaving later never changes historical balances.
+- **Settlement history:** record settle-up payments (who paid whom, amount, date, note); balances account for them and the history is kept in Expenses.
 - Each member's share also appears in their own account for personal expense tracking.
 
 ## How it works
@@ -61,7 +66,7 @@ per due date.
 ## QA — run before every change
 
 KarVault has an automated QA suite covering auth, cars/dates/documents,
-groups, trips/rotation, expenses and UI behaviour (`qa/`):
+groups, trips/rotation, expenses, security rules and UI behaviour — **97 tests** (`qa/`):
 
 ```sh
 npm install   # once
