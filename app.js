@@ -24,7 +24,8 @@ let me = null;          // auth user
 let profile = null;
 let data = { cars: [], dates: [], documents: [], expenses: [], groups: [],
              members: [], profiles: {}, trips: [], passengers: [],
-             groupCars: [], linkedCars: {}, expenseParticipants: [] };
+             groupCars: [], linkedCars: {}, expenseParticipants: [],
+             pendingGroups: [], settlements: [] };
 let carRotationReady = false; // group_cars table + trips.car_id exist
 let currentView = "home";
 let pendingConfirmEmail = ""; // email awaiting confirmation (resend target)
@@ -497,7 +498,23 @@ async function loadAll() {
   data.expenses = expenses.data; data.trips = trips.data;
   data.passengers = passengers.data;
 
-  const groupIds = memberships.data.map((m) => m.group_id);
+  const approvedIds = memberships.data
+    .filter((m) => m.status !== "pending").map((m) => m.group_id);
+  const groupIds = approvedIds;
+  // Groups I am waiting to join (name only — no group data until the
+  // owner approves).
+  data.pendingGroups = [];
+  if (memberships.data.some((m) => m.status === "pending")) {
+    const pg = await sb.rpc("my_pending_groups");
+    if (!pg.error && pg.data) data.pendingGroups = pg.data;
+    else {
+      const ids = memberships.data.filter((m) => m.status === "pending")
+        .map((m) => m.group_id);
+      const gq = await sb.from("groups").select("id,name").in("id", ids);
+      if (!gq.error) data.pendingGroups = (gq.data || [])
+        .map((g) => ({ group_id: g.id, name: g.name }));
+    }
+  }
   if (groupIds.length) {
     const [groups, members] = await Promise.all([
       sb.from("groups").select("*").in("id", groupIds).order("created_at"),
@@ -544,12 +561,19 @@ async function loadAll() {
   const ep = await sb.from("expense_participants").select("*");
   if (!ep.error) data.expenseParticipants = ep.data || [];
 
+  // Recorded settle-up payments (migration lag = none yet).
+  data.settlements = [];
+  const st = await sb.from("settlements").select("*")
+    .order("settled_date", { ascending: false });
+  if (!st.error) data.settlements = st.data || [];
+
   const ids = new Set([me.id]);
   data.expenseParticipants.forEach((r) => ids.add(r.user_id));
   data.members.forEach((m) => ids.add(m.user_id));
   data.trips.forEach((t) => ids.add(t.driver_id));
   data.expenses.forEach((x) => ids.add(x.paid_by));
   data.passengers.forEach((p) => ids.add(p.user_id));
+  data.settlements.forEach((x) => { ids.add(x.from_user); ids.add(x.to_user); });
   const { data: profs } = await sb.from("profiles")
     .select("id,name").in("id", [...ids]);
   data.profiles = {};
@@ -558,11 +582,15 @@ async function loadAll() {
 }
 
 const nameOf = (id) => data.profiles[id] || "Someone";
-const groupMembers = (gid) => data.members.filter((m) => m.group_id === gid);
+const groupMembers = (gid) => data.members
+  .filter((m) => m.group_id === gid && m.status !== "pending");
+const pendingMembers = (gid) => data.members
+  .filter((m) => m.group_id === gid && m.status === "pending");
 const groupTrips = (gid) => data.trips.filter((t) => t.group_id === gid);
 const groupExpenses = (gid) => data.expenses.filter((x) => x.group_id === gid);
 const memberOf = (gid, uid) =>
-  data.members.find((m) => m.group_id === gid && m.user_id === uid);
+  data.members.find((m) => m.group_id === gid && m.user_id === uid
+    && m.status !== "pending");
 /* Driver status is per group; rows from before the column existed
    (or a not-yet-deployed migration) count as drivers. */
 const isDriverIn = (gid, uid) => {
@@ -570,8 +598,10 @@ const isDriverIn = (gid, uid) => {
   return !m || m.is_driver !== false;
 };
 
-/* Fair rotation: among the people going, whoever has driven fewest shared
-   trips in this group drives next; ties go to whoever drove longest ago. */
+/* Fair rotation by distance: among the people going, whoever has driven
+   fewest kilometres on shared trips drives next; ties go to fewest trips,
+   then whoever drove longest ago. Trips without a distance count as 0 km
+   but still count as a trip, so old records keep working. */
 function whoDrivesNext(gid, goingIds) {
   const trips = groupTrips(gid);
   const drivers = goingIds.filter((id) => isDriverIn(gid, id));
@@ -580,9 +610,10 @@ function whoDrivesNext(gid, goingIds) {
     const mine = trips.filter((t) => t.driver_id === id);
     const last = mine.length
       ? Math.max(...mine.map((t) => new Date(t.trip_date).getTime())) : 0;
-    return { id, count: mine.length, last };
+    const km = mine.reduce((sum, t) => sum + Number(t.distance_km || 0), 0);
+    return { id, count: mine.length, km, last };
   });
-  scored.sort((a, b) => a.count - b.count || a.last - b.last);
+  scored.sort((a, b) => a.km - b.km || a.count - b.count || a.last - b.last);
   return scored[0];
 }
 
@@ -614,12 +645,14 @@ function carUsage(gid, carId) {
   const mine = groupTrips(gid).filter((t) => t.car_id === carId);
   const last = mine.length
     ? mine.map((t) => t.trip_date).sort().slice(-1)[0] : null;
-  return { count: mine.length, last };
+  const km = mine.reduce((sum, t) => sum + Number(t.distance_km || 0), 0);
+  return { count: mine.length, km, last };
 }
+const fmtKm = (km) => (Math.round(Number(km || 0) * 10) / 10) + " km";
 
-/* Fair car rotation: among linked cars whose owner is going (all linked
-   cars if nobody ticked), the car used fewest times on group trips is
-   next; ties go to the car used longest ago (never used wins). */
+/* Fair car rotation by distance: among linked cars whose owner is going
+   (all linked cars if nobody ticked), the car driven fewest kilometres on
+   group trips is next; ties go to fewest uses, then longest ago. */
 function whichCarNext(gid, goingIds) {
   let cars = groupCars(gid);
   if (goingIds && goingIds.length) {
@@ -628,7 +661,7 @@ function whichCarNext(gid, goingIds) {
   }
   if (!cars.length) return null;
   const scored = cars.map((r) => ({ ...r, ...carUsage(gid, r.car_id) }));
-  scored.sort((a, b) => a.count - b.count ||
+  scored.sort((a, b) => a.km - b.km || a.count - b.count ||
     String(a.last || "").localeCompare(String(b.last || "")));
   return scored[0];
 }
@@ -672,6 +705,14 @@ function groupBalances(gid) {
     }
     if (bal[x.paid_by] === undefined) bal[x.paid_by] = 0;
     bal[x.paid_by] += Number(x.amount);
+  }
+  // Recorded settle-up payments move balances back towards zero:
+  // the payer's debt shrinks, the receiver is owed that much less.
+  for (const s of (data.settlements || []).filter((r) => r.group_id === gid)) {
+    if (bal[s.from_user] === undefined) bal[s.from_user] = 0;
+    if (bal[s.to_user] === undefined) bal[s.to_user] = 0;
+    bal[s.from_user] += Number(s.amount);
+    bal[s.to_user] -= Number(s.amount);
   }
   return bal;
 }
@@ -982,16 +1023,17 @@ function renderTrips() {
 
   const usage = data.groups.map((g) => {
     const rows = groupMembers(g.id).map((m) => {
-      const drove = groupTrips(g.id).filter((t) => t.driver_id === m.user_id).length;
+      const mine = groupTrips(g.id).filter((t) => t.driver_id === m.user_id);
+      const droveKm = mine.reduce((sum, t) => sum + Number(t.distance_km || 0), 0);
       const rode = data.passengers.filter((p) => p.user_id === m.user_id &&
         groupTrips(g.id).some((t) => t.id === p.trip_id)).length;
       return `<div class="row"><span>${esc(nameOf(m.user_id))}${m.is_driver === false ? " (passenger only)" : ""}</span>
-        <span class="sub">drove ${drove} · passenger ${rode}</span></div>`;
+        <span class="sub">drove ${mine.length} · ${fmtKm(droveKm)} · passenger ${rode}</span></div>`;
     }).join("");
     const carRows = groupCars(g.id).map((r) => {
       const u = carUsage(g.id, r.car_id);
       return `<div class="row"><span>${esc(ownerCarLabel(r))}</span>
-        <span class="sub">used ${u.count} time${u.count === 1 ? "" : "s"}${u.last
+        <span class="sub">used ${u.count} time${u.count === 1 ? "" : "s"} · ${fmtKm(u.km)}${u.last
           ? " · last " + fmtDate(u.last) : " · never used"}</span></div>`;
     }).join("");
     return `<h3>${esc(g.name)}</h3>${rows}${carRows
@@ -1112,12 +1154,12 @@ function renderTrips() {
       const nextCar = whichCarNext(gid, going);
       $("nextResult").innerHTML = (nextCar
         ? `<span class="next-driver">Next car: ${esc(ownerCarLabel(nextCar))}</span> ` +
-          `<span class="muted">(used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"}` +
+          `<span class="muted">(${fmtKm(nextCar.km)} driven, used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"}` +
           `${nextCar.last ? ", last " + fmtDate(nextCar.last) : ", never used yet"})</span><br>`
         : `<span class="muted">No cars linked to this group yet — members with a car can add it in the Groups tab. Members without one ride as passengers.</span><br>`) +
         (next
           ? `<span class="next-driver">${esc(nameOf(next.id))}</span> drives next ` +
-            `<span class="muted">(driven ${next.count} shared trip${next.count === 1 ? "" : "s"} in this group)</span>`
+            `<span class="muted">(driven ${fmtKm(next.km)} on ${next.count} shared trip${next.count === 1 ? "" : "s"} in this group)</span>`
           : `<span class="muted">Nobody going is marked as a driver in this group — a member can switch to driver in the Groups tab.</span>`);
       mainMsg("");
     };
@@ -1366,6 +1408,16 @@ function renderExpenses() {
     return `<h3>${esc(g.name)}</h3>${rows}`;
   }).join("");
 
+  const settlementRows = (data.settlements || []).slice(0, 30).map((x) => {
+    const g = data.groups.find((gr) => gr.id === x.group_id);
+    return `<div class="row"><div>
+      <strong>${esc(nameOf(x.from_user))} paid ${esc(nameOf(x.to_user))} ${eur(x.amount)}</strong>
+      <div class="sub">${fmtDate(x.settled_date)}${g ? " · " + esc(g.name) : ""}${x.note ? " · " + esc(x.note) : ""}</div></div>
+      ${x.created_by === me.id
+        ? `<button class="small-btn danger" data-del-settlement="${x.id}" type="button">Delete</button>` : ""}
+    </div>`;
+  }).join("");
+
   // Per-car totals for this month (own cars, group cars, general).
   const byCar = new Map();
   for (const x of mine) {
@@ -1427,6 +1479,23 @@ function renderExpenses() {
         <button class="primary" type="submit">Save expense</button>
       </form>
     </div>
+    ${data.groups.length ? `<div class="card"><h2>Record a settle-up payment</h2>
+      <p class="muted small">When someone pays what they owe, record it here —
+        balances above update straight away.</p>
+      <form id="settlementForm">
+        <label>Group <select name="group_id" id="settleGroup">
+          ${data.groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}
+        </select></label>
+        <label>Who paid? <select name="from_user" id="settleFrom"></select></label>
+        <label>Who received? <select name="to_user" id="settleTo"></select></label>
+        <label>Amount (€) <input name="amount" type="number" step="0.01" min="0.01"
+          inputmode="decimal" required></label>
+        <label>Note (optional) <input name="note" placeholder="e.g. Revolut"></label>
+        <label>Date <input name="settled_date" type="date" value="${todayISO()}" max="${todayISO()}" required></label>
+        <button class="primary" type="submit">Record payment</button>
+      </form>
+      ${settlementRows ? `<h3>Settlement history</h3>${settlementRows}` : ""}
+    </div>` : ""}
     ${byCarRows ? `<div class="card"><h2>By car this month</h2>${byCarRows}</div>` : ""}
     <div class="card"><h2>Recent expenses</h2>
       ${filterChips}
@@ -1489,6 +1558,41 @@ function renderExpenses() {
     if (error) return mainMsg(error.message, "error");
     await refresh("Expense saved.");
   };
+  if ($("settlementForm")) {
+    const refreshSettlePeople = () => {
+      const gid = $("settleGroup").value;
+      const people = groupMembers(gid).map((m) => m.user_id);
+      const opts = (sel) => people.map((id) =>
+        `<option value="${id}" ${id === sel ? "selected" : ""}>${esc(nameOf(id))}</option>`).join("");
+      $("settleFrom").innerHTML = opts(me.id);
+      $("settleTo").innerHTML = opts(people.find((id) => id !== me.id) || me.id);
+    };
+    $("settleGroup").onchange = refreshSettlePeople;
+    refreshSettlePeople();
+    $("settlementForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      if (f.get("from_user") === f.get("to_user"))
+        return mainMsg("Choose two different people for the payment.", "error");
+      const { error } = await sb.from("settlements").insert({
+        group_id: f.get("group_id"),
+        from_user: f.get("from_user"), to_user: f.get("to_user"),
+        amount: Number(f.get("amount")),
+        note: (f.get("note") || "").trim() || null,
+        settled_date: f.get("settled_date"), created_by: me.id });
+      if (error) return mainMsg(error.message, "error");
+      await refresh("Settle-up payment recorded.");
+    };
+    document.querySelectorAll("[data-del-settlement]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm("Delete this settlement record? Balances will change back.")) return;
+        const { error } = await sb.from("settlements").delete()
+          .eq("id", b.dataset.delSettlement);
+        if (error) return mainMsg(error.message, "error");
+        await refresh("Settlement deleted.");
+      };
+    });
+  }
   document.querySelectorAll("[data-del-exp]").forEach((b) => {
     b.onclick = async () => {
       if (!confirm("Delete this expense?")) return;
@@ -1517,7 +1621,7 @@ function groupCarsBlock(g) {
         <div class="group-row-title"><strong>${esc(ownerCarLabel(r))}</strong>
         ${nextCar && nextCar.car_id === r.car_id
           ? `<span class="badge next-car-badge">Next car</span>` : ""}</div>
-        <div class="sub">${r.car.reg ? esc(r.car.reg) + " · " : ""}${u.count} use${u.count === 1 ? "" : "s"}${u.last
+        <div class="sub">${r.car.reg ? esc(r.car.reg) + " · " : ""}${u.count} use${u.count === 1 ? "" : "s"} · ${fmtKm(u.km)}${u.last
           ? " · last " + fmtDate(u.last) : " · never used"}</div>
       </div>
       ${mine ? `<button class="row-action danger" type="button"
@@ -1537,7 +1641,7 @@ function groupCarsBlock(g) {
   const noCarYet = membersWithoutCar(g);
   return `${rows || `<p class="empty">No cars linked yet. Members who have a car can add it here; members without one are passengers and are not in the car rotation.</p>`}
     ${nextCar ? `<p class="next-car-line">Next car: <strong>${esc(ownerCarLabel(nextCar))}</strong>
-      <span class="muted">(used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"}${nextCar.last
+      <span class="muted">(${fmtKm(nextCar.km)} driven, used ${nextCar.count} time${nextCar.count === 1 ? "" : "s"}${nextCar.last
         ? ", last " + fmtDate(nextCar.last) : ", never used yet"})</span></p>` : ""}
     ${noCarYet ? `<p class="muted small">No car connected to this group yet: ${esc(noCarYet)}</p>` : ""}
     ${addForm}`;
@@ -1584,7 +1688,8 @@ function renderGroups() {
       <span class="eyebrow">Group</span>
       <h2>${esc(g.name)}</h2>
       <p class="muted small">Invite link — send this to the people you drive with.
-        They create their own account — a car is optional — then they’re in.</p>
+        They create their own account — a car is optional — then you approve
+        their join request below.</p>
       <p class="invite">${esc(inviteLink(g.invite_code))}</p>
       <p>Join code: <strong class="join-code">${esc(g.invite_code)}</strong></p>
       <button class="small-btn" data-copy="${esc(inviteLink(g.invite_code))}" type="button">Copy invite link</button>
@@ -1592,6 +1697,19 @@ function renderGroups() {
       ${isOwner ? `<button class="small-btn" data-reset-invite="${g.id}" type="button">Reset invite link</button>` : ""}
       <h3>Cars in this group</h3>
       ${groupCarsBlock(g)}
+      ${isOwner && pendingMembers(g.id).length ? `<h3>Join requests (${pendingMembers(g.id).length})</h3>
+      ${pendingMembers(g.id).map((m) => `<div class="group-row">
+        ${avatar(nameOf(m.user_id))}
+        <div class="group-row-main">
+          <div class="group-row-title"><strong>${esc(nameOf(m.user_id))}</strong></div>
+          <div class="pill-row"><span class="badge warn">Waiting for approval</span>
+          <span class="badge">${m.is_driver === false ? "Passenger only" : "Driver"}</span></div>
+        </div>
+        <button class="row-action toggle" type="button"
+          data-approve-join="${g.id}" data-user="${m.user_id}">Approve</button>
+        <button class="row-action danger" type="button"
+          data-decline-join="${g.id}" data-user="${m.user_id}">Decline</button>
+      </div>`).join("")}` : ""}
       <h3>Members (${members.length})</h3>
       ${members.map((m) => `<div class="group-row">
         ${avatar(nameOf(m.user_id))}
@@ -1612,12 +1730,20 @@ function renderGroups() {
   }).join("");
 
   $("view-groups").innerHTML = `
+    ${(data.pendingGroups || []).map((pg) => `<div class="card">
+      <span class="eyebrow">Waiting for approval</span>
+      <h2>${esc(pg.name)}</h2>
+      <p class="muted small">Your join request is with the group owner.
+        You will see the group's trips and expenses once they approve you.</p>
+      <button class="small-btn danger" type="button"
+        data-cancel-join="${pg.group_id}">Cancel request</button>
+    </div>`).join("")}
     ${pendingJoinCode ? `<div class="card join-invite-card"><span class="eyebrow">Group invite</span>
       <h2>You have been invited to a group</h2>
-      <p class="muted small">Two quick optional choices, then you are in.
-        You can change both later here in Groups.</p>
+      <p class="muted small">Two quick optional choices, then the group owner
+        approves your request. You can change both later here in Groups.</p>
       <form id="pendingJoinForm">${joinOptionsFields()}
-        <button class="primary" type="submit">Join group</button>
+        <button class="primary" type="submit">Request to join</button>
         <button class="small-btn" type="button" id="pendingJoinDismiss">Not now</button>
       </form></div>` : ""}
     <div class="card"><h2>Create a group</h2>
@@ -1639,7 +1765,7 @@ function renderGroups() {
         <label>Invite code <input name="code" required placeholder="e.g. K7QX2M"
           autocapitalize="characters"></label>
         ${joinOptionsFields()}
-        <button class="primary" type="submit">Join group</button>
+        <button class="primary" type="submit">Request to join</button>
       </form>
     </div>
     ${blocks}`;
@@ -1664,6 +1790,31 @@ function renderGroups() {
       renderGroups(); showView("groups");
     };
   }
+  document.querySelectorAll("[data-approve-join]").forEach((b) => {
+    b.onclick = async () => {
+      const { error } = await sb.rpc("approve_join_request",
+        { gid: b.dataset.approveJoin, uid: b.dataset.user });
+      if (error) return mainMsg(error.message, "error");
+      await refresh(nameOf(b.dataset.user) + " is in the group now. 🎉", "groups");
+    };
+  });
+  document.querySelectorAll("[data-decline-join]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("Decline " + nameOf(b.dataset.user) + "'s join request?")) return;
+      const { error } = await sb.rpc("decline_join_request",
+        { gid: b.dataset.declineJoin, uid: b.dataset.user });
+      if (error) return mainMsg(error.message, "error");
+      await refresh("Join request declined.", "groups");
+    };
+  });
+  document.querySelectorAll("[data-cancel-join]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("Cancel your join request?")) return;
+      const { error } = await sb.rpc("leave_group", { gid: b.dataset.cancelJoin });
+      if (error) return mainMsg(error.message, "error");
+      await refresh("Join request cancelled.", "groups");
+    };
+  });
   document.querySelectorAll("[data-toggle-driver]").forEach((b) => {
     b.onclick = async () => {
       const wantDriver = b.dataset.driver === "true";
@@ -1823,29 +1974,33 @@ async function onCreateGroup(e) {
 
 async function joinGroup(code, choices) {
   choices = choices || { carId: null, isDriver: true };
-  let { data: group, error } = await sb.rpc("join_group_by_code", {
+  let { data: result, error } = await sb.rpc("request_join_group", {
     code: String(code || "").trim(),
     p_is_driver: choices.isDriver,
     p_car_id: choices.carId || null });
   if (error && (error.code === "PGRST202" || /function/i.test(error.message || ""))) {
-    // Migration not deployed yet: join the old way, then apply the
-    // choices best-effort so joining itself never breaks.
-    ({ data: group, error } = await sb.rpc("join_group_by_code",
-      { code: String(code || "").trim() }));
-    if (!error && group && choices.carId)
-      await sb.from("group_cars").insert(
-        { group_id: group.id, car_id: choices.carId, owner_id: me.id });
+    // Migration not deployed yet: old instant join.
+    const old = await sb.rpc("join_group_by_code", {
+      code: String(code || "").trim(),
+      p_is_driver: choices.isDriver,
+      p_car_id: choices.carId || null });
+    error = old.error;
+    result = old.data ? { name: old.data.name, status: "approved" } : null;
   }
   if (error) {
     pendingJoinCode = "";
     renderAll(); showView("groups"); mainMsg(error.message, "error"); return;
   }
-  await refresh("You joined “" + group.name + "”" +
+  if (result && result.status === "pending") {
+    await refresh("Request sent to join \u201c" + result.name +
+      "\u201d — the group owner needs to approve you first.", "groups");
+    return;
+  }
+  await refresh("You joined \u201c" + (result ? result.name : "the group") + "\u201d" +
     (choices.isDriver ? " as a driver" : " as passenger only") +
     (choices.carId ? ", with your car connected" : "") +
     ". Its shared trips and expenses now connect to your account.", "groups");
 }
-
 
 /* ------------------------------------------------------- account settings */
 function renderAccount() {
@@ -1877,6 +2032,26 @@ function renderAccount() {
       <form id="emailForm">
         <label>New email <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
         <button class="primary" type="submit">Change email</button>
+      </form>
+    </div>
+
+    <div class="card"><h2>Privacy &amp; terms</h2>
+      <p class="muted small"><a href="privacy.html">Privacy policy</a> ·
+        <a href="terms.html">Terms of use</a></p>
+    </div>
+
+    <div class="card"><h2>Delete account</h2>
+      <p class="muted small">Permanently deletes your login, cars, dates,
+        documents and personal trips/expenses, and removes you from every
+        group (ownership passes to the next member). Shared group history
+        keeps its amounts, with your name shown as “Former member”.
+        This cannot be undone.</p>
+      <form id="deleteAccountForm">
+        <label>Your password <input name="password" type="password"
+          autocomplete="current-password" required></label>
+        <label>Type DELETE to confirm <input name="confirm" required
+          autocapitalize="characters" placeholder="DELETE"></label>
+        <button class="danger" type="submit">Delete my account</button>
       </form>
     </div>
 
@@ -1940,6 +2115,34 @@ function renderAccount() {
         ? "Email updated to " + email + "."
         : "Confirmation link sent to " + email + ". Open it to finish — " +
           "until then, keep logging in with your current email.", "ok");
+  };
+
+  $("deleteAccountForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    if (String(f.get("confirm") || "").trim().toUpperCase() !== "DELETE")
+      return mainMsg("Type DELETE to confirm account deletion.", "error");
+    if (!confirm("Delete your KarVault account permanently? This cannot be undone."))
+      return;
+    busy(e.target, true);
+    const { error: reauthError } = await sb.auth.signInWithPassword({
+      email: me.email, password: f.get("password") });
+    if (reauthError) {
+      busy(e.target, false);
+      return mainMsg("Password is incorrect — account not deleted.", "error");
+    }
+    // Remove document files first (storage rows are owner-only).
+    const paths = data.documents.map((d) => d.storage_path).filter(Boolean);
+    if (paths.length) await sb.storage.from("documents").remove(paths);
+    const { error } = await sb.rpc("delete_my_account");
+    busy(e.target, false);
+    if (error) return mainMsg(error.message, "error");
+    await sb.auth.signOut();
+    me = null; profile = null; appEntered = false;
+    try { localStorage.removeItem("karvaultLastView"); } catch (err) {}
+    $("bottomNav").classList.add("hidden");
+    showLanding();
+    setAuthMsg("Your account and personal data have been deleted.", "ok");
   };
 
   $("passwordForm").onsubmit = async (e) => {

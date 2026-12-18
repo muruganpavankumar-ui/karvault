@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fdf6e3">
+<title>Privacy policy — KarVault</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="wrap">
+  <section class="card">
+    <h1>Privacy policy</h1>
+    <p class="muted small">Last updated 18 December 2026. KarVault is a shared-car
+      organiser at karvault.online. This page explains what data it holds and why,
+      in plain language.</p>
+
+    <h2>What we store</h2>
+    <ul>
+      <li><strong>Account:</strong> your name, email address and a securely hashed
+        password (handled by Supabase Auth — we never see your password).</li>
+      <li><strong>Your cars:</strong> make, model, registration and year, plus any
+        NCT, motor tax, insurance and service due dates you add.</li>
+      <li><strong>Documents:</strong> files you upload (for example insurance
+        certificates), stored in a private storage bucket only your account can open.</li>
+      <li><strong>Groups, trips and expenses:</strong> group names and members,
+        trips (destination, date, distance, driver, passengers, car used), expenses
+        (amount, category, who paid, who shared it) and recorded settle-up payments.</li>
+    </ul>
+
+    <h2>Who can see what</h2>
+    <p>Your cars, dates, documents and personal expenses are private to your
+      account. Group trips, group expenses, settlements and member names are visible
+      only to approved members of that group. People waiting for join approval cannot
+      see group data. Database row-level security enforces these rules even for
+      direct API requests.</p>
+
+    <h2>Service providers</h2>
+    <ul>
+      <li><strong>Supabase</strong> hosts the database, login system and document
+        storage (EU region).</li>
+      <li><strong>Resend</strong> sends email: account confirmation, password reset
+        and car-date reminders from reminders@karvault.online.</li>
+      <li><strong>GitHub Pages</strong> serves this website.</li>
+    </ul>
+    <p>We do not sell your data, show adverts, or use analytics trackers.
+      KarVault only uses your browser's local storage to remember your last tab and,
+      briefly, a car added during sign-up.</p>
+
+    <h2>Email reminders</h2>
+    <p>If you save car dates, we email you a week before, a day before and on the
+      due date (plus any custom reminder date you set). Deleting the date, the car
+      or your account stops those emails.</p>
+
+    <h2>Deleting your account</h2>
+    <p>Account tab → Delete account. This deletes your login, cars, dates,
+      documents and personal trips/expenses, and removes you from every group
+      (ownership passes to the next member). Shared group history keeps its amounts
+      but your name becomes “Former member”, so other members' balances stay correct.</p>
+
+    <h2>Your rights</h2>
+    <p>You can ask for a copy of your data, correction, or deletion at any time.
+      Account deletion above is immediate and self-service. For anything else,
+      contact the person who runs this KarVault site.</p>
+
+    <p><a href="/">← Back to KarVault</a> · <a href="terms.html">Terms of use</a></p>
+  </section>
+</main>
+</body>
+</html>

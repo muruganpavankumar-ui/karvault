@@ -46,7 +46,10 @@ per due date.
 
 - **Website:** a fast, mobile-friendly web app that works on iPhone and Android browsers — no app store install needed. Add it to your home screen for an app-like experience.
 - **Accounts and data:** secured with row-level security, so your private car details, documents and expenses are only visible to you, and group data is only visible to group members.
-- **Invite links:** anyone with a group's invite link or code can join that group after registering, so share them only with people you drive with. The group owner can reset the invite link in Groups — the old link and code stop working immediately, and existing members, trips and expenses are unaffected.
+- **Invite links:** anyone with a group's invite link or code can request to join after registering; the group owner approves or declines each request in Groups, and pending people cannot see group data. Share links only with people you drive with. The owner can also reset the invite link — the old link and code stop working immediately, and existing members, trips and expenses are unaffected.
+- **Fair rotation:** whose car next and who drives next are decided by kilometres driven on shared trips (then trip count, then longest ago).
+- **Settle up:** group expenses snapshot who shared them; recorded settle-up payments are kept as history and move balances back to zero.
+- **Account deletion:** Account tab → Delete account (password + type DELETE). Personal data and the login are deleted, groups are left with ownership transferred, and shared history is anonymised to “Former member”. See `privacy.html` and `terms.html`.
 
 ## Who it is for
 

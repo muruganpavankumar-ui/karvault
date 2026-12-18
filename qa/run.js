@@ -10,5 +10,6 @@ require("./trips.test");
 require("./expenses.test");
 require("./ui.test");
 require("./security.test");
+require("./features.test");
 
 runAll().then((code) => process.exit(code));

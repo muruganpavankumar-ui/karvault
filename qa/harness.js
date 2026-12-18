@@ -24,7 +24,7 @@ function makeDb(seed) {
   const tables = {
     profiles: [], cars: [], car_dates: [], documents: [], expenses: [],
     groups: [], group_members: [], trips: [], trip_passengers: [],
-    group_cars: [], expense_participants: []
+    group_cars: [], expense_participants: [], settlements: []
   };
   for (const [k, rows] of Object.entries(seed.tables || {}))
     tables[k] = clone(rows);
@@ -124,7 +124,7 @@ function makeDb(seed) {
           filters.every(([col, val]) => r[col] === val));
         tables[table] = tables[table].filter((r) => !hit.includes(r));
         if (table === "groups") for (const g of hit) {
-          for (const t of ["group_members", "group_cars", "trips", "expenses"])
+          for (const t of ["group_members", "group_cars", "trips", "expenses", "settlements"])
             tables[t] = tables[t].filter((r) => r.group_id !== g.id);
         }
         result = { data: clone(hit), error: null, _rows: hit };
@@ -248,28 +248,110 @@ function makeRpc(seed, db, auth) {
       return { data: db.tables.profiles.some((p) =>
         String(p.email || "").toLowerCase() === email), error: null };
     }
-    if (name === "join_group_by_code") {
+    const doJoin = (args) => {
       const code = String(args.code || "").trim().toUpperCase();
       const g = db.tables.groups.find((x) => x.invite_code === code);
-      if (!g) return { data: null, error: { message: "No group found with that invite code." } };
-      if (!db.tables.group_members.some((m) =>
-          m.group_id === g.id && m.user_id === me.id)) {
+      if (!g) return { error: { message: "No group found with that invite code." } };
+      if (args.p_car_id) {
+        const car = db.tables.cars.find((c) => c.id === args.p_car_id);
+        if (!car || car.owner_id !== me.id)
+          return { error: { message: "That car is not yours." } };
+      }
+      const existing = db.tables.group_members.find((m) =>
+        m.group_id === g.id && m.user_id === me.id);
+      const approved = (existing && existing.status !== "pending") ||
+        g.owner_id === me.id;
+      if (existing) {
+        existing.is_driver = args.p_is_driver !== false;
+        existing.status = approved ? "approved" : "pending";
+        existing.pending_car_id = approved ? null : (args.p_car_id || null);
+        if (approved && g.owner_id === me.id) existing.role = "owner";
+      } else {
         db.tables.group_members.push({ id: nextId("member"), group_id: g.id,
-          user_id: me.id, role: "member",
-          is_driver: args.p_is_driver !== false });
-        if (args.p_car_id) {
-          const car = db.tables.cars.find((c) => c.id === args.p_car_id);
-          if (!car || car.owner_id !== me.id)
-            return { data: null, error: { message: "That car is not yours." } };
-          db.tables.group_cars.push({ id: nextId("gc"), group_id: g.id,
-            car_id: car.id, owner_id: me.id });
+          user_id: me.id, role: g.owner_id === me.id ? "owner" : "member",
+          is_driver: args.p_is_driver !== false,
+          status: approved ? "approved" : "pending",
+          pending_car_id: approved ? null : (args.p_car_id || null) });
+      }
+      if (approved && args.p_car_id &&
+          !db.tables.group_cars.some((r) => r.group_id === g.id && r.car_id === args.p_car_id))
+        db.tables.group_cars.push({ id: nextId("gc"), group_id: g.id,
+          car_id: args.p_car_id, owner_id: me.id });
+      return { group: g, status: approved ? "approved" : "pending" };
+    };
+    if (name === "request_join_group") {
+      const r = doJoin(args);
+      if (r.error) return { data: null, error: r.error };
+      return { data: { group_id: r.group.id, name: r.group.name, status: r.status }, error: null };
+    }
+    if (name === "join_group_by_code") {
+      const r = doJoin(args);
+      if (r.error) return { data: null, error: r.error };
+      return { data: clone(r.group), error: null };
+    }
+    if (name === "my_pending_groups") {
+      const rows = db.tables.group_members
+        .filter((m) => m.user_id === me.id && m.status === "pending")
+        .map((m) => ({ group_id: m.group_id,
+          name: (db.tables.groups.find((g) => g.id === m.group_id) || {}).name,
+          joined_at: m.joined_at || "2026-12-18T10:00:00Z" }));
+      return { data: clone(rows), error: null };
+    }
+    if (name === "approve_join_request" || name === "decline_join_request") {
+      const g = db.tables.groups.find((x) => x.id === args.gid);
+      if (!g || g.owner_id !== me.id)
+        return { data: null, error: { message: "Only the group owner can do that" } };
+      const m = db.tables.group_members.find((x) =>
+        x.group_id === args.gid && x.user_id === args.uid && x.status === "pending");
+      if (!m) return { data: null, error: { message: "No pending request from that person" } };
+      if (name === "decline_join_request") {
+        db.tables.group_members = db.tables.group_members.filter((x) => x !== m);
+      } else {
+        const carId = m.pending_car_id;
+        m.status = "approved"; m.pending_car_id = null;
+        if (carId && db.tables.cars.some((c) => c.id === carId && c.owner_id === args.uid) &&
+            !db.tables.group_cars.some((r) => r.group_id === args.gid && r.car_id === carId))
+          db.tables.group_cars.push({ id: nextId("gc"), group_id: args.gid,
+            car_id: carId, owner_id: args.uid });
+      }
+      return { data: null, error: null };
+    }
+    if (name === "delete_my_account") {
+      const uid = me.id;
+      db.tables.trips = db.tables.trips.filter((t) => !(t.group_id === null && t.created_by === uid));
+      db.tables.expenses = db.tables.expenses.filter((x) => !(x.group_id === null && x.created_by === uid));
+      db.tables.documents = db.tables.documents.filter((d) => d.owner_id !== uid);
+      db.tables.car_dates = db.tables.car_dates.filter((d) => d.owner_id !== uid);
+      const myCars = db.tables.cars.filter((c) => c.owner_id === uid).map((c) => c.id);
+      db.tables.cars = db.tables.cars.filter((c) => c.owner_id !== uid);
+      db.tables.group_cars = db.tables.group_cars.filter((r) => !myCars.includes(r.car_id));
+      db.tables.trips.forEach((t) => { if (myCars.includes(t.car_id)) t.car_id = null; });
+      db.tables.expenses.forEach((x) => { if (myCars.includes(x.car_id)) x.car_id = null; });
+      for (const m of db.tables.group_members.filter((x) => x.user_id === uid)) {
+        const g = db.tables.groups.find((x) => x.id === m.group_id);
+        const others = db.tables.group_members.filter((x) =>
+          x.group_id === m.group_id && x.user_id !== uid && x.status !== "pending");
+        db.tables.group_members = db.tables.group_members.filter((x) => x !== m);
+        if (g && g.owner_id === uid && m.status !== "pending") {
+          if (others.length) {
+            g.owner_id = others[0].user_id;
+            const promoted = db.tables.group_members.find((x) =>
+              x.group_id === g.id && x.user_id === others[0].user_id);
+            if (promoted) promoted.role = "owner";
+          } else {
+            db.tables.groups = db.tables.groups.filter((x) => x.id !== g.id);
+            for (const t of ["group_members", "group_cars", "trips", "expenses", "settlements"])
+              db.tables[t] = db.tables[t].filter((r) => r.group_id !== g.id);
+          }
         }
       }
-      return { data: clone(g), error: null };
+      const prof = db.tables.profiles.find((x) => x.id === uid);
+      if (prof) { prof.name = "Former member"; prof.email = null; }
+      return { data: null, error: null };
     }
     if (name === "set_my_group_driver") {
       const m = db.tables.group_members.find((x) =>
-        x.group_id === args.gid && x.user_id === me.id);
+        x.group_id === args.gid && x.user_id === me.id && x.status !== "pending");
       if (m) m.is_driver = args.p_is_driver;
       return { data: null, error: null };
     }
@@ -277,7 +359,7 @@ function makeRpc(seed, db, auth) {
       const gid = args.gid;
       const g = db.tables.groups.find((x) => x.id === gid);
       const members = db.tables.group_members.filter((m) => m.group_id === gid);
-      const others = members.filter((m) => m.user_id !== me.id);
+      const others = members.filter((m) => m.user_id !== me.id && m.status !== "pending");
       db.tables.group_cars = db.tables.group_cars.filter((r) =>
         !(r.group_id === gid && r.owner_id === me.id));
       db.tables.group_members = db.tables.group_members.filter((m) =>
@@ -297,9 +379,9 @@ function makeRpc(seed, db, auth) {
       return { data: null, error: null };
     }
     const memberOf = (gid, uid) => db.tables.group_members.some((m) =>
-      m.group_id === gid && m.user_id === uid);
+      m.group_id === gid && m.user_id === uid && m.status !== "pending");
     const driverOf = (gid, uid) => db.tables.group_members.some((m) =>
-      m.group_id === gid && m.user_id === uid && m.is_driver !== false);
+      m.group_id === gid && m.user_id === uid && m.status !== "pending" && m.is_driver !== false);
     const groupCar = (gid, cid) => db.tables.group_cars.some((r) =>
       r.group_id === gid && r.car_id === cid);
     const ownCar = (cid) => db.tables.cars.some((c) =>
@@ -319,7 +401,7 @@ function makeRpc(seed, db, auth) {
         expense_date: args.p_expense_date, created_at: "2026-12-18T10:00:00Z" };
       db.tables.expenses.push(x);
       if (gid) {
-        const members = db.tables.group_members.filter((m) => m.group_id === gid);
+        const members = db.tables.group_members.filter((m) => m.group_id === gid && m.status !== "pending");
         members.forEach((m) => db.tables.expense_participants.push({
           expense_id: x.id, user_id: m.user_id,
           share: args.p_amount / members.length }));
@@ -359,7 +441,7 @@ function makeRpc(seed, db, auth) {
         invite_code: args.p_invite_code, created_at: "2026-12-18T10:00:00Z" };
       db.tables.groups.push(g);
       db.tables.group_members.push({ id: nextId("member"), group_id: g.id,
-        user_id: me.id, role: "owner", is_driver: true });
+        user_id: me.id, role: "owner", is_driver: true, status: "approved" });
       db.tables.group_cars.push({ id: nextId("gc"), group_id: g.id,
         car_id: args.p_car_id, owner_id: me.id });
       return { data: clone(g), error: null };

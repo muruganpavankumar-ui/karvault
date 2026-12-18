@@ -26,7 +26,7 @@ test("groups: create asks which car to connect and links it", async () => {
     "creator is owner");
 });
 
-test("groups: join by code with car + passenger-only choices", async () => {
+test("groups: join by code requests approval with car + passenger-only choices", async () => {
   const app = await makeApp({ tables: {
     groups: [{ id: "g9", name: "Friends", owner_id: "u2", invite_code: "FRIEND", created_at: "2026-12-12T10:00:00Z" }],
     group_members: [{ id: "m9", group_id: "g9", user_id: "u2", role: "owner", is_driver: true }],
@@ -39,11 +39,14 @@ test("groups: join by code with car + passenger-only choices", async () => {
   app.setField(form, "is_driver", "false");
   await app.submit(form);
   const m = app.db.tables.group_members.find((x) => x.group_id === "g9" && x.user_id === "u1");
-  assert(m, "joined");
+  assert(m, "request recorded");
+  eq(m.status, "pending", "waiting for owner approval");
   eq(m.is_driver, false, "passenger only stored");
-  assert(app.db.tables.group_cars.some((r) => r.group_id === "g9" && r.car_id === "car1"),
-    "car connected on join");
-  includes(app.toastText(), "as passenger only");
+  eq(m.pending_car_id, "car1", "car choice saved for approval");
+  assert(!app.db.tables.group_cars.some((r) => r.group_id === "g9" && r.car_id === "car1"),
+    "car not connected until approved");
+  includes(app.toastText(), "owner needs to approve");
+  includes(app.$("view-groups").textContent, "Waiting for approval");
 });
 
 test("groups: join by code skipping car, as driver", async () => {
@@ -59,7 +62,7 @@ test("groups: join by code skipping car, as driver", async () => {
   app.setField(form, "is_driver", "true");
   await app.submit(form);
   const m = app.db.tables.group_members.find((x) => x.group_id === "g9" && x.user_id === "u1");
-  assert(m && m.is_driver === true, "joined as driver");
+  assert(m && m.is_driver === true && m.status === "pending", "request as driver, pending");
   eq(app.db.tables.group_cars.length, 0, "no car linked");
 });
 
@@ -75,8 +78,8 @@ test("groups: no-car member can join (passenger, no car picker)", async () => {
   app.setField(form, "code", "FRIEND");
   app.setField(form, "is_driver", "false");
   await app.submit(form);
-  assert(app.db.tables.group_members.some((m) => m.group_id === "g9" && m.user_id === "u1"),
-    "joined without a car");
+  assert(app.db.tables.group_members.some((m) => m.group_id === "g9" && m.user_id === "u1" && m.status === "pending"),
+    "requested without a car");
 });
 
 test("groups: bad join code shows an error and does not join", async () => {
@@ -100,8 +103,8 @@ test("groups: invite link shows optional-questions prompt before joining", async
   app.setField(form, "car_id", "car1");
   app.setField(form, "is_driver", "true");
   await app.submit(form);
-  assert(app.db.tables.group_members.some((m) => m.group_id === "g9" && m.user_id === "u1"),
-    "joined via invite prompt");
+  assert(app.db.tables.group_members.some((m) => m.group_id === "g9" && m.user_id === "u1" && m.status === "pending"),
+    "requested via invite prompt");
 });
 
 test("groups: invite link for a group already joined shows no prompt", async () => {
@@ -214,7 +217,7 @@ test("groups: reset invite link is owner-only and kills the old code", async () 
   includes(oldTry.error.message, "No group found");
   const newTry = await app.sb.rpc("join_group_by_code",
     { code: g.invite_code, p_is_driver: true, p_car_id: null });
-  assert(!newTry.error && newTry.data.id === "g1", "new code joins");
+  assert(!newTry.error && newTry.data.id === "g1", "new code requests to join");
 
   const app2 = await makeApp({ sessionEmail: "nithishh@example.com" });
   app2.kv.showView("groups", { skipRefresh: true });
